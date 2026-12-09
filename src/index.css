@@ -1,0 +1,416 @@
+/* ==========================================================================
+   DURY Brand Design System — Quiet Luxury Artisanal Clothing
+   ========================================================================== */
+
+:root {
+  /* Brand Color Tokens */
+  --color-ivory: #F5F0E8;
+  --color-forest: #263D32;
+  --color-forest-dark: #1b2b23;
+  --color-forest-light: #375345;
+  --color-charcoal: #242321;
+  --color-sage: #A3AD98;
+  --color-sage-light: #cad3c2;
+  --color-champagne: #B49A70;
+  --color-champagne-light: #d8c8ab;
+  --color-sand: #E7DED1;
+  --color-sand-light: #f7f3ec;
+  --color-white: #FFFFFF;
+  --color-muted-text: #736A5E;
+
+  /* Semantic Borders & Backgrounds */
+  --border-subtle: rgba(36, 35, 33, 0.12);
+  --border-champagne: rgba(180, 154, 112, 0.35);
+  --border-forest: rgba(38, 61, 50, 0.2);
+
+  /* Typography */
+  --font-heading: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Dimensions & Spacing */
+  --content-width: 1440px;
+  --page-gutter: clamp(20px, 4vw, 72px);
+  --section-space: clamp(48px, 7vw, 96px);
+  --card-radius: 4px;
+  --button-radius: 4px;
+
+  /* Transitions */
+  --transition-fast: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-normal: 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Base Reset & Global Styles */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+  background-color: var(--color-ivory);
+  color: var(--color-charcoal);
+}
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--color-ivory);
+  color: var(--color-charcoal);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Headings */
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  color: var(--color-forest);
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: clamp(2.4rem, 5vw, 4.2rem);
+}
+
+h2 {
+  font-size: clamp(1.85rem, 3.5vw, 2.75rem);
+}
+
+h3 {
+  font-size: clamp(1.4rem, 2.2vw, 1.85rem);
+}
+
+h4 {
+  font-size: 1.25rem;
+}
+
+p {
+  color: var(--color-charcoal);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+button {
+  cursor: pointer;
+  font-family: inherit;
+  border: none;
+  background: none;
+  transition: all var(--transition-fast);
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+input, select, textarea {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  color: var(--color-charcoal);
+}
+
+/* Layout Container */
+.container {
+  width: 100%;
+  max-width: var(--content-width);
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
+}
+
+/* Button Component Styles */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--color-forest);
+  color: var(--color-ivory);
+  padding: 0.85rem 1.85rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-radius: var(--button-radius);
+  border: 1px solid var(--color-forest);
+  transition: all var(--transition-fast);
+}
+
+.btn-primary:hover {
+  background-color: var(--color-forest-dark);
+  border-color: var(--color-forest-dark);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: transparent;
+  color: var(--color-forest);
+  padding: 0.85rem 1.85rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-radius: var(--button-radius);
+  border: 1px solid var(--color-forest);
+  transition: all var(--transition-fast);
+}
+
+.btn-secondary:hover {
+  background-color: var(--color-forest);
+  color: var(--color-ivory);
+}
+
+.btn-champagne {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--color-champagne);
+  color: var(--color-white);
+  padding: 0.85rem 1.85rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  border-radius: var(--button-radius);
+  border: 1px solid var(--color-champagne);
+  transition: all var(--transition-fast);
+}
+
+.btn-champagne:hover {
+  background-color: #9f845d;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: transparent;
+  color: var(--color-forest);
+  padding: 0.5rem 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  border-radius: var(--button-radius);
+  transition: background-color var(--transition-fast);
+}
+
+.btn-ghost:hover {
+  background-color: rgba(38, 61, 50, 0.06);
+}
+
+/* Subtle Badges */
+.badge-tag {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 2px;
+}
+
+.badge-tag.new-arrival {
+  background-color: var(--color-forest);
+  color: var(--color-ivory);
+}
+
+.badge-tag.bestseller {
+  background-color: var(--color-champagne);
+  color: var(--color-white);
+}
+
+.badge-tag.limited {
+  background-color: var(--color-charcoal);
+  color: var(--color-ivory);
+}
+
+.badge-tag.made-to-order {
+  background-color: var(--color-sand);
+  color: var(--color-forest);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Modal and Drawer Backdrop */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(27, 43, 35, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 200ms ease;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(27, 43, 35, 0.45);
+  backdrop-filter: blur(3px);
+  z-index: 1000;
+  animation: fadeIn 200ms ease;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-ivory);
+}
+::-webkit-scrollbar-thumb {
+  background: #d8c8ab;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b49a70;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 280ms ease-out;
+}
+
+.animate-slide-up {
+  animation: slideUp 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-drawer-right {
+  animation: slideRight 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ==========================================================================
+   DURY Brand Logo — Seamless Floating Transparent Asset
+   Target Element: #site-logo-container / .header-logo-wrapper
+   (No box, no border, no container, completely static, enlarged and clear)
+   ========================================================================== */
+
+#site-logo-container,
+.header-logo-wrapper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+/* Logo Button & Untouched Transparent Asset (Zero Hover Effects) */
+.header-logo-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-decoration: none;
+  outline: none;
+  transition: none !important;
+}
+
+.header-logo-btn:hover,
+.header-logo-btn:active,
+.header-logo-btn:focus,
+.header-logo-wrapper:hover,
+.header-logo-wrapper:active,
+.header-logo-img:hover {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.header-logo-img {
+  height: 58px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  transition: height 240ms ease;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  pointer-events: auto;
+  /* Asset is untouched: static, crisp, original size, zero animations or hover effects, floating transparently on header */
+}
+
+.header-logo-wrapper.scrolled .header-logo-img {
+  height: 46px;
+}
+
+/* Print Styles for POS Receipts */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .printable-receipt-area, .printable-receipt-area * {
+    visibility: visible;
+  }
+  .printable-receipt-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    margin: 0;
+    padding: 10px;
+    background: #fff;
+    color: #000;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* Accessibility: Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
