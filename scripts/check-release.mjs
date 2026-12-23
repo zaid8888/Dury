@@ -11,9 +11,17 @@ try{
   const page=await browser.newPage({viewport:{width:375,height:800}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  const siteURL=path=>new URL('.'+path,origin.endsWith('/')?origin:origin+'/').href
   const load=async path=>{
-    const response=await page.goto(new URL('.'+path,origin.endsWith('/')?origin:origin+'/').href,{waitUntil:'domcontentloaded'})
+    const response=await page.goto(siteURL(path),{waitUntil:'domcontentloaded'})
     assert.equal(response.status(),200,path)
+  }
+  if(process.env.DURY_SITE_URL){
+    for(const path of ['/shop/','/admin','/admin/','/pos']){
+      const response=await page.request.get(siteURL(path))
+      assert.equal(response.status(),200,path)
+      assert.match(await response.text(),/id="root"/,path)
+    }
   }
   const rpc=name=>page.waitForResponse(r=>r.url().endsWith('/rpc/'+name)&&r.request().method()==='POST',{timeout:15000})
   const catalog=rpc('dury_store')
