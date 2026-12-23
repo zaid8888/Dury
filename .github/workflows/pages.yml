@@ -34,6 +34,7 @@ jobs:
       - name: Check code, database migrations, permissions and upload handling
         run: |
           npm run lint
+          node scripts/test-config.mjs
           npm run test:db
           npm run test:upload
       - name: Build GitHub Pages demo

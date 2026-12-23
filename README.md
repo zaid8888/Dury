@@ -9,6 +9,12 @@ This repository contains the complete responsive storefront, the curated **30 La
 
 ---
 
+## Live storefront
+
+[DURY](https://www.dury.store/) · [Admin](https://www.dury.store/admin/) · [POS](https://www.dury.store/pos/)
+
+Vercel serves the custom domain with the same demo catalog as GitHub Pages. Use sample details for test orders. See the [release guide](RELEASE.md) to check each deployment.
+
 ## GitHub Pages demo
 
 [Open DURY](https://zaid8888.github.io/Dury/) · [Admin](https://zaid8888.github.io/Dury/admin/) · [POS](https://zaid8888.github.io/Dury/pos/) · [Workflow runs](https://github.com/zaid8888/Dury/actions/workflows/pages.yml)

@@ -2,6 +2,16 @@
 
 [Storefront](https://zaid8888.github.io/Dury/) · [Admin](https://zaid8888.github.io/Dury/admin/) · [POS](https://zaid8888.github.io/Dury/pos/) · [Deployments](https://github.com/zaid8888/Dury/actions/workflows/pages.yml)
 
+## Custom domain on Vercel
+
+[DURY](https://www.dury.store/) · [Admin](https://www.dury.store/admin/) · [POS](https://www.dury.store/pos/)
+
+Vercel builds the root site from `main` separately from GitHub Pages. Keep the application routes in `vercel.json` in sync with the frontend so opening a link directly or refreshing works. Static files and the service worker use their original URLs.
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` together to override the browser settings. With both absent, a production bundle on `dury.store` or `www.dury.store` uses the [public client settings](src/lib/storefrontConfig.ts). Update these when rotating the publishable key. Previews and development require explicit settings. Keep database and Cloudinary secrets server-side.
+
+After Vercel publishes, set `$env:DURY_SITE_URL='https://www.dury.store/'` and run `npm run check:release`. Check the redirect from `https://dury.store/` as well. Confirm the custom domain is in the Supabase redirect allowlist before testing email sign-in or recovery.
+
 ## GitHub Pages
 
 The [Pages workflow](.github/workflows/pages.yml) runs on pushes to `main` and manual dispatches on that branch. It checks the code, database migrations, upload handling, browser journeys and public catalog before deploying the tested `dist-pages` artifact. A failed build leaves the previous release online. The standalone `gh-pages` branch contains the earlier release for rollback.

@@ -6,7 +6,7 @@
   "scripts": {
     "check:release": "node scripts/check-release.mjs",
     "test:shopper": "npm run build && node scripts/test-shopper.mjs",
-    "test": "npm run lint && npm run test:db && npm run test:upload && npm run test:account && node scripts/test-shopper.mjs",
+    "test": "npm run lint && node scripts/test-config.mjs && npm run test:db && npm run test:upload && npm run test:account && node scripts/test-shopper.mjs",
     "test:account": "npm run build && node scripts/test-account.mjs",
     "test:upload": "node scripts/test-upload.mjs",
     "test:db": "node scripts/test-db.mjs",

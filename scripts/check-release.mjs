@@ -28,9 +28,12 @@ try{
   const [item]=await products.json()
   assert.ok(item,'No demo product available')
   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile overflow on '+page.url())
-  await page.waitForFunction(()=>document.querySelector('header'))
+  await page.waitForFunction(()=>['header','h1'].every(selector=>{
+    const element=document.querySelector(selector)
+    return element?.getBoundingClientRect().height>0 && getComputedStyle(element).visibility==='visible'
+  }))
   await fits()
-  for(const path of ['/category/'+encodeURIComponent(item.category),...(item.collection?['/collection/'+encodeURIComponent(item.collection)]:[])]){
+  for(const path of ['/shop','/category/'+encodeURIComponent(item.category),...(item.collection?['/collection/'+encodeURIComponent(item.collection)]:[])]){
     await load(path)
     await page.waitForFunction(name=>[...document.querySelectorAll('h4')].some(n=>n.textContent===name),item.name,{timeout:12000})
     await fits()
