@@ -1,3 +1,5 @@
+import {appPath} from '../../lib/paths'
+import {useContent} from '../../lib/site'
 import React, { useState } from 'react';
 import { ArrowUpRight, X } from 'lucide-react';
 
@@ -11,7 +13,11 @@ export const JournalSection: React.FC = () => {
     fullText: string[];
   } | null>(null);
 
-  const articles = [
+  const copy=useContent()
+  const articles = copy.stories?.length?copy.stories.map(a=>({
+    title:a.title,category:'Atelier journal',readTime:Math.ceil(a.body.split(/\s+/).length/200)+' min read',
+    image:copy.image||'/images/products/hero-raw-silk.jpg',excerpt:a.body.slice(0,130),fullText:a.body.split('\n')
+  })):[
     {
       title: 'The Art of Handmade: Why Intentional Making Matters',
       category: 'Artisanal Craft',
@@ -79,7 +85,7 @@ export const JournalSection: React.FC = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
             gap: '2rem',
           }}
         >
@@ -101,7 +107,7 @@ export const JournalSection: React.FC = () => {
             >
               <div style={{ width: '100%', aspectRatio: '16/10', overflow: 'hidden', backgroundColor: 'var(--color-sand)' }}>
                 <img
-                  src={art.image}
+                  src={appPath(art.image)}
                   alt={art.title}
                   style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 380ms ease' }}
                   className="journal-img"
@@ -173,7 +179,7 @@ export const JournalSection: React.FC = () => {
               </h2>
 
               <img
-                src={selectedArticle.image}
+                src={appPath(selectedArticle.image)}
                 alt=""
                 style={{ width: '100%', maxHeight: '320px', objectFit: 'cover', borderRadius: '4px', marginBottom: '1.5rem' }}
               />

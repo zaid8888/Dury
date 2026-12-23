@@ -247,7 +247,7 @@ input, select, textarea {
 /* Modal and Drawer Backdrop */
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  top:0;left:0;width:100%;height:100%;
   background-color: rgba(27, 43, 35, 0.55);
   backdrop-filter: blur(4px);
   z-index: 1000;
@@ -260,7 +260,7 @@ input, select, textarea {
 
 .drawer-backdrop {
   position: fixed;
-  inset: 0;
+  top:0;left:0;width:100%;height:100%;
   background-color: rgba(27, 43, 35, 0.45);
   backdrop-filter: blur(3px);
   z-index: 1000;
@@ -414,3 +414,86 @@ input, select, textarea {
   }
 }
 
+
+.account-dialog { margin: auto; background: var(--color-ivory); color: var(--color-forest); width: min(420px,94vw); border: 0; padding: 2rem; border-radius: 12px; overflow-wrap: anywhere; }
+.account-dialog::backdrop { background: #14241eb3; }
+.account-dialog :is(label, p, button:not([aria-label])) {display: block; width: 100%; margin-top: 1rem;}
+.account-dialog input {display: block; width:100%; padding:.8rem; border:1px solid var(--color-sage); margin-top:.4rem; font: inherit;}
+
+.garment-image { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; margin:.6rem 0; padding:.85rem; border:1px dashed var(--color-sage); border-radius:6px; font-size:.85rem; }
+.garment-image img { width:72px; height:96px; object-fit:cover; border-radius:4px; }
+.garment-image div { flex:1 1 180px; min-width:0; }
+.garment-image input { display:block; width:100%; margin:.5rem 0; }
+.garment-image button { display:block; text-decoration:underline; margin-top:.5rem; }
+
+.register-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-bottom:10px;font-size:13px}
+.register-tools :is(button,select,input) {padding:6px 10px;border:1px solid var(--color-sage);color:var(--color-forest);background:white;border-radius:5px;font-size:13px;max-width:160px}
+.register-tools :disabled {opacity:.55}
+.register-tools small {display:block;width:100%}
+
+.account-dialog {max-height:90vh;max-height:90dvh;overflow:auto}
+.account-dialog textarea {width:100%;padding:.6rem;min-height:5rem}
+.account-dialog summary,.register-panel summary {cursor:pointer;padding:.65rem 0}
+.sync-error {position:fixed;bottom:1rem;left:1rem;background:white;padding:1rem;z-index:2000}
+.register-panel {font-size:13px;max-height:32dvh;overflow:auto;padding:.65rem 1rem;background:#f4f2ec;color:#213b31}
+.register-panel :is(button,input,select),.merchandise :is(select,input:not([type=checkbox])) {max-width:100%;padding:.5rem;border:1px solid #d6d9ce;border-radius:6px;background:white;color:#213b31}
+.register-tools {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.4rem 0}
+.register-slip {padding:.75rem;background:white}
+.merchandise h2 {margin:1.2rem 0 .65rem}
+.media-grid,.draft-list {display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:.7rem;max-height:340px;overflow:auto}
+.media-grid img {display:block;width:100%;height:156px;object-fit:cover}
+.draft-list label {display:flex;align-items:center;gap:.5rem;font-size:.85rem;padding:.45rem}
+.merchandise pre {max-height:260px;overflow:auto}
+.sales .desk-actions select {max-width:min(350px,70vw)}
+.print-labels {display:none}
+@media print {
+  body:has(.print-selection,.print-labels) :is(.print-selection,.print-selection *,.print-labels,.print-labels *) {visibility:visible}
+  body:has(.print-selection,.print-labels) *:has(.print-selection,.print-labels){display:block!important;overflow:visible!important;position:static!important;height:auto!important;padding:0!important;margin:0!important}
+  body :is(.print-selection,.print-labels){display:block!important;position:absolute;top:0;left:0;width:100%;background:white;color:black}
+  body .print-labels>div {display:inline-block;width:48%;padding:4mm;break-inside:avoid;text-align:center}
+  .print-labels svg {max-width:100%}
+  body .print-selection :is(.desk-actions,button:not([aria-expanded]),select),.register-slip :is(select,button) {display:none!important}
+  body:has(.print-selection,.print-labels) *:has(.print-selection,.print-labels)>*:not(.print-selection,.print-labels,:has(.print-selection,.print-labels)){display:none!important}
+}
+
+@media print {
+  .printable-receipt-area[data-paper] {overflow:visible!important;padding:3mm!important;overflow-wrap:anywhere;max-height:none!important}
+  .printable-receipt-area[data-paper="58"] {width:58mm!important;font-size:10px!important}
+  .printable-receipt-area[data-paper="80"] {width:80mm!important}
+  .printable-receipt-area[data-paper] div {flex-wrap:wrap;max-width:100%}
+}
+
+.thermal-copy {display:none}
+@media print {
+  body.printing-receipt #root {display:none!important}
+  body.printing-receipt .thermal-copy {display:block!important;position:static!important}
+  .printable-receipt-area[data-paper] * {min-width:0;white-space:normal;overflow-wrap:anywhere}
+}
+
+.tracking-page {max-width:620px;padding:clamp(20px,5vw,64px) 20px;margin:auto;min-height:60vh}
+.order-status {overflow-wrap:anywhere}
+.order-status :is(p,article,label) {display:block;margin:16px 0}
+.order-status input {padding:12px;border:1px solid #d8d4ca;border-radius:6px;width:100%;display:block;margin-top:6px}
+.order-status article {border-top:1px solid #d8d4ca;padding-top:12px}
+.order-status a {text-decoration:underline}
+.delivery {padding:12px 0}
+.parcel-label {display:none}
+@media print {
+  .parcel-label {visibility:visible!important;display:block;white-space:pre-line;overflow-wrap:anywhere;font:600 13pt/1.7 sans-serif;padding:6mm;max-width:100mm;color:black}
+  .print-selection .delivery {display:none!important}
+}
+
+.collection-links{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px;font-size:14px}.collection-links a{color:var(--color-forest);text-decoration:underline}.shop-notice{padding:14px;text-align:center;background:var(--color-sand)}
+
+.modal-backdrop>div{min-width:0}
+.modal-backdrop table{white-space:nowrap}
+.modal-backdrop h2,.modal-backdrop p,.modal-backdrop h3{overflow-wrap:anywhere}
+.modal-backdrop button[aria-label^="Close"],.drawer-backdrop button[aria-label^="Close"]{min-width:44px;min-height:44px;flex-shrink:0}
+@media(max-width:600px){
+  .modal-backdrop{padding:8px}
+  .modal-backdrop>.animate-slide-up{width:100%!important;max-height:95vh!important}
+  .modal-backdrop>.animate-slide-up>div:first-child{padding:10px 14px!important}
+  .modal-backdrop>.animate-slide-up>div[style*="overflow-y: auto"]{padding:16px!important}
+  .modal-backdrop input,.modal-backdrop textarea,.modal-backdrop select{max-width:100%;min-width:0}
+  .order-status code{overflow-wrap:anywhere}
+}

@@ -1,3 +1,5 @@
+import {appPath} from '../../lib/paths'
+import {useContent} from '../../lib/site'
 import React from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 
@@ -12,6 +14,7 @@ export const Hero: React.FC<HeroProps> = ({
   onReadStory,
   totalGarmentsCount,
 }) => {
+  const copy=useContent()
   return (
     <section
       style={{
@@ -25,7 +28,7 @@ export const Hero: React.FC<HeroProps> = ({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
             alignItems: 'center',
             gap: 'clamp(32px, 5vw, 64px)',
             minHeight: 'clamp(540px, 78vh, 760px)',
@@ -52,7 +55,7 @@ export const Hero: React.FC<HeroProps> = ({
               }}
             >
               <Sparkles size={14} color="var(--color-champagne)" />
-              <span>Autumn / Winter &bull; {totalGarmentsCount} Curated Ladies Outfits</span>
+              <span>Autumn / Winter &bull; {totalGarmentsCount} {totalGarmentsCount===1?'piece':'pieces'}</span>
             </div>
 
             <h1
@@ -65,7 +68,7 @@ export const Hero: React.FC<HeroProps> = ({
                 fontWeight: 500,
               }}
             >
-              Timeless Pieces for Every Chapter.
+              {copy.heading||'Timeless Pieces for Every Chapter.'}
             </h1>
 
             <p
@@ -77,7 +80,7 @@ export const Hero: React.FC<HeroProps> = ({
                 maxWidth: '520px',
               }}
             >
-              Handcrafted with intention. Rooted in traditional Pakistani needlecraft, slow artisanal fabrics, and refined modern silhouettes made to be treasured.
+              {copy.intro||'Handcrafted with intention. Rooted in traditional Pakistani needlecraft, slow artisanal fabrics, and refined modern silhouettes made to be treasured.'}
             </p>
 
             <div
@@ -96,7 +99,7 @@ export const Hero: React.FC<HeroProps> = ({
                   fontSize: '0.92rem',
                 }}
               >
-                <span>Explore the Collection</span>
+                <span>{copy.cta||'Explore the Collection'}</span>
                 <ArrowRight size={17} />
               </button>
 
@@ -137,8 +140,8 @@ export const Hero: React.FC<HeroProps> = ({
               </div>
               <div style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-subtle)' }} />
               <div>
-                <strong style={{ color: 'var(--color-forest)', display: 'block', fontSize: '0.92rem' }}>Everyday POS Sync</strong>
-                Real-time inventory updates
+                <strong style={{ color: 'var(--color-forest)', display: 'block', fontSize: '0.92rem' }}>Size & Fit</strong>
+                Find your size in our guide
               </div>
             </div>
           </div>
@@ -167,7 +170,7 @@ export const Hero: React.FC<HeroProps> = ({
               }}
             >
               <img
-                src="/images/products/hero-raw-silk.jpg"
+                src={appPath(copy.image||'/images/products/hero-raw-silk.jpg')}
                 alt="DURY Artisanal Traditional Pakistani Pret Collection Editorial - Raw Silk 3-Piece"
                 style={{
                   width: '100%',

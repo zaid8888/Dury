@@ -1,3 +1,4 @@
+import {appPath} from '../../lib/paths'
 import React from 'react';
 import type { POSSale } from '../../types';
 import { Printer, Download, X, CheckCircle2 } from 'lucide-react';
@@ -12,15 +13,21 @@ export const POSReceiptModal: React.FC<POSReceiptModalProps> = ({ sale, onClose,
   if (!sale) return null;
 
   const handlePrint = () => {
-    window.print();
+    const receipt=document.querySelector('.printable-receipt-area[data-paper]')
+    if(!receipt)return
+    const copy=receipt.cloneNode(true) as HTMLElement
+    copy.classList.add('thermal-copy')
+    document.body.append(copy)
+    document.body.classList.add('printing-receipt')
+    try{window.print()}finally{copy.remove();document.body.classList.remove('printing-receipt')}
   };
 
   const handleDownloadText = () => {
     const lines = [
       '========================================',
-      '           DURY ATELIER & BOUTIQUE      ',
+      sale.heading||'DURY',
       '         Handcrafted with intention     ',
-      '      Gulberg III, Lahore, Pakistan     ',
+
       '========================================',
       `Receipt No: ${sale.receiptNumber}`,
       `Date/Time : ${new Date(sale.timestamp).toLocaleString()}`,
@@ -37,11 +44,12 @@ export const POSReceiptModal: React.FC<POSReceiptModalProps> = ({ sale, onClose,
       sale.taxAmount > 0 ? `Sales Tax (${sale.taxPercent}%) : Rs. ${sale.taxAmount.toLocaleString()}` : '',
       `GRAND TOTAL     : Rs. ${sale.grandTotal.toLocaleString()}`,
       `Payment Method  : ${sale.paymentMethod}`,
-      sale.tenderedAmount ? `Cash Tendered   : Rs. ${sale.tenderedAmount.toLocaleString()}` : '',
+      sale.cashPortion ? 'Cash portion    : Rs. '+sale.cashPortion.toLocaleString() : '',
+      sale.cardPortion ? 'Card portion    : Rs. '+sale.cardPortion.toLocaleString() : '',
+      sale.paymentMethod==='Cash' && sale.tenderedAmount ? `Cash Tendered   : Rs. ${sale.tenderedAmount.toLocaleString()}` : '',
       sale.changeAmount ? `Change Returned : Rs. ${sale.changeAmount.toLocaleString()}` : '',
       '========================================',
-      '   Thank you for treasuring slow fashion',
-      '  Exchange within 7 days with this slip ',
+      sale.footer??'Thank you',
       '========================================',
     ].filter(Boolean);
 
@@ -85,7 +93,7 @@ export const POSReceiptModal: React.FC<POSReceiptModalProps> = ({ sale, onClose,
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem' }}>
             <CheckCircle2 size={18} color="var(--color-champagne)" />
-            <span style={{ fontWeight: 600 }}>Sale Completed & Logged</span>
+            <span style={{ fontWeight: 600 }}>{sale.receiptNumber.startsWith('PENDING-')?'Pending offline bill · Sync required':'Sale completed and logged'}</span>
           </div>
 
           <button onClick={onClose} style={{ color: 'var(--color-ivory)', padding: '0.2rem' }}>
@@ -95,7 +103,7 @@ export const POSReceiptModal: React.FC<POSReceiptModalProps> = ({ sale, onClose,
 
         {/* Printable Thermal Receipt Area */}
         <div
-          className="printable-receipt-area"
+          className="printable-receipt-area" data-paper={sale.paper??80}
           style={{
             overflowY: 'auto',
             padding: '1.75rem',
@@ -109,27 +117,22 @@ export const POSReceiptModal: React.FC<POSReceiptModalProps> = ({ sale, onClose,
           {/* Logo & Header */}
           <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
             <img
-              src="/images/dury-logo.jpeg"
+              src={appPath('/images/dury-logo.png')}
               alt="DURY"
               style={{ height: '48px', margin: '0 auto 0.5rem auto', display: 'block' }}
             />
             <div style={{ fontWeight: 700, fontSize: '1rem', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-              DURY ATELIER & BOUTIQUE
+              {sale.heading||'DURY'}
             </div>
             <div style={{ fontSize: '0.72rem', color: '#666', fontStyle: 'italic', marginTop: '2px' }}>
               Handcrafted with intention
             </div>
-            <div style={{ fontSize: '0.72rem', color: '#555', marginTop: '2px' }}>
-              Gulberg III, M.M. Alam Road, Lahore
-            </div>
-            <div style={{ fontSize: '0.72rem', color: '#555' }}>
-              WhatsApp: +92 300 8472910 &bull; dury.pk
-            </div>
+
           </div>
 
           <div style={{ borderTop: '1px dashed #777', borderBottom: '1px dashed #777', padding: '0.6rem 0', margin: '0.8rem 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Receipt: <strong>{sale.receiptNumber}</strong></span>
+              {sale.receiptNumber.startsWith('PENDING-') && <b>PROVISIONAL · Awaiting sync</b>}<span>Receipt: <strong>{sale.receiptNumber}</strong></span>
               <span>{new Date(sale.timestamp).toLocaleDateString()}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '3px' }}>
@@ -208,13 +211,14 @@ export const POSReceiptModal: React.FC<POSReceiptModalProps> = ({ sale, onClose,
                 <span>Payment Mode:</span>
                 <span style={{ fontWeight: 600 }}>{sale.paymentMethod}</span>
               </div>
-              {sale.tenderedAmount !== undefined && (
+              {!!sale.cashPortion && <p>Cash Rs. {sale.cashPortion.toLocaleString()} · Card Rs. {sale.cardPortion?.toLocaleString()}</p>}
+              {sale.paymentMethod==='Cash' && sale.tenderedAmount !== undefined && (
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span>Cash Received:</span>
                   <span>Rs. {sale.tenderedAmount.toLocaleString()}</span>
                 </div>
               )}
-              {sale.changeAmount !== undefined && (
+              {sale.paymentMethod==='Cash' && sale.changeAmount !== undefined && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#263D32' }}>
                   <span>Change Given:</span>
                   <span>Rs. {sale.changeAmount.toLocaleString()}</span>
@@ -225,9 +229,8 @@ export const POSReceiptModal: React.FC<POSReceiptModalProps> = ({ sale, onClose,
 
           {/* Receipt Footer */}
           <div style={{ textAlign: 'center', borderTop: '1px dashed #777', paddingTop: '0.8rem', fontSize: '0.72rem', color: '#555' }}>
-            <p style={{ margin: 0 }}>*** THANK YOU FOR VISITING DURY ***</p>
+            <p style={{ margin: 0 }}>{sale.footer??'Thank you'}</p>
             <p style={{ margin: '2px 0 0 0' }}>Bespoke, hand-embroidered slow garments.</p>
-            <p style={{ margin: '2px 0 0 0' }}>Exchanges accepted within 7 days with original tag & receipt.</p>
           </div>
         </div>
 

@@ -1,3 +1,4 @@
+import {appPath} from '../../lib/paths'
 import React from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 
@@ -21,7 +22,7 @@ export const BrandStory: React.FC<BrandStoryProps> = ({ onExploreCraft, onOpenOu
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
             alignItems: 'center',
             gap: 'clamp(36px, 6vw, 80px)',
           }}
@@ -39,7 +40,7 @@ export const BrandStory: React.FC<BrandStoryProps> = ({ onExploreCraft, onOpenOu
               }}
             >
               <img
-                src="/images/products/festive-kalidar.jpg"
+                src={appPath('/images/products/festive-kalidar.jpg')}
                 alt="DURY slow artisan traditional Pakistani garment making process"
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
@@ -61,7 +62,7 @@ export const BrandStory: React.FC<BrandStoryProps> = ({ onExploreCraft, onOpenOu
               className="hide-on-mobile"
             >
               <img
-                src="/images/products/pashmina-shawl.jpg"
+                src={appPath('/images/products/pashmina-shawl.jpg')}
                 alt="Pakistani handcrafted embroidery detail"
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
@@ -128,7 +129,7 @@ export const BrandStory: React.FC<BrandStoryProps> = ({ onExploreCraft, onOpenOu
               </button>
 
               <button onClick={onExploreCraft} className="btn-secondary">
-                View 30 Ladies Clothes
+                View collection
               </button>
             </div>
           </div>

@@ -1,53 +1,49 @@
+import {appPath} from '../../lib/paths'
 import React from 'react';
 import type { ProductCategory } from '../../types';
 import { ArrowUpRight } from 'lucide-react';
 
 interface CollectionTilesProps {
+  products: {category:ProductCategory}[];
   onSelectCategory: (cat: ProductCategory) => void;
 }
 
-export const CollectionTiles: React.FC<CollectionTilesProps> = ({ onSelectCategory }) => {
+export const CollectionTiles: React.FC<CollectionTilesProps> = ({ onSelectCategory, products }) => {
   const collections: {
     category: ProductCategory;
     name: string;
     subtitle: string;
     image: string;
-    count: string;
   }[] = [
     {
       category: 'pret',
       name: 'Luxury Pret',
       subtitle: 'Raw Silk, Swiss Lawn & Shadow Chikankari',
       image: '/images/products/hero-raw-silk.jpg',
-      count: '6 Outfits',
     },
     {
       category: 'festive',
       name: 'Festive Occasions',
       subtitle: 'Royal Emerald Kalidars & Zardozi Organza',
       image: '/images/products/festive-kalidar.jpg',
-      count: '6 Outfits',
     },
     {
       category: 'modest',
       name: 'Modest & Kaftans',
       subtitle: 'Embroidered Silk Kaftans & Abayas',
       image: '/images/products/modest-kaftan.jpg',
-      count: '6 Outfits',
     },
     {
       category: 'everyday',
       name: 'Everyday Essentials',
       subtitle: 'Hand-loomed Khaddar & Pure Cotton Kurtas',
       image: '/images/products/everyday-cotton.jpg',
-      count: '6 Outfits',
     },
     {
       category: 'shawls',
       name: 'Artisanal Shawls',
       subtitle: 'Kashmiri Pashmina & Velvet Dupattas',
       image: '/images/products/pashmina-shawl.jpg',
-      count: '6 Outfits',
     },
   ];
 
@@ -101,7 +97,7 @@ export const CollectionTiles: React.FC<CollectionTilesProps> = ({ onSelectCatego
               className="collection-tile-card"
             >
               <img
-                src={c.image}
+                src={appPath(c.image)}
                 alt={c.name}
                 style={{
                   width: '100%',
@@ -124,7 +120,7 @@ export const CollectionTiles: React.FC<CollectionTilesProps> = ({ onSelectCatego
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
                   <span style={{ fontSize: '0.74rem', color: 'var(--color-champagne-light)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    {c.count}
+                    {products.filter(p=>p.category===c.category).length} available to view
                   </span>
                   <div
                     style={{

@@ -1,8 +1,14 @@
+import {appPath} from '../../lib/paths'
+import type {Library} from './Merchandise'
+import { GarmentImage } from './GarmentImage';
 import React, { useState } from 'react';
 import type { Product, ProductCategory } from '../../types';
 import { X, Plus, Image, Sparkles } from 'lucide-react';
 
 interface ProductFormModalProps {
+  library:Library;
+  busy: boolean;
+  error: string;
   isOpen: boolean;
   onClose: () => void;
   onSave: (product: Product) => void;
@@ -23,20 +29,22 @@ const PRESET_IMAGES = [
 const AVAILABLE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'Custom Fit'];
 
 export const ProductFormModal: React.FC<ProductFormModalProps> = ({
-  isOpen,
+  library,busy, error, isOpen,
   onClose,
   onSave,
   productToEdit,
 }) => {
+  const [uploading,setUploading] = useState(false);
+  const [featured,setFeatured] = useState(productToEdit?.featured ?? false);
   const [name, setName] = useState(productToEdit?.name || '');
-  const [sku, setSku] = useState(productToEdit?.sku || `DRY-L-${Math.floor(100 + Math.random() * 900)}`);
+  const [sku, setSku] = useState(() => productToEdit?.sku || `DRY-L-${Math.floor(100 + Math.random() * 900)}`);
   const [subtitle, setSubtitle] = useState(productToEdit?.subtitle || '');
   const [price, setPrice] = useState<number>(productToEdit?.price || 15000);
   const [originalPrice, setOriginalPrice] = useState<number | undefined>(productToEdit?.originalPrice);
   const [category, setCategory] = useState<ProductCategory>(productToEdit?.category || 'pret');
   const [collection, setCollection] = useState(productToEdit?.collection || 'Heritage Autumn');
-  const [stock, setStock] = useState<number>(productToEdit?.stock ?? 10);
-  const [badge, setBadge] = useState<Product['badge']>(productToEdit?.badge || 'New Arrival');
+  const [stock, setStock] = useState<number>(productToEdit?.stock ?? 0);
+  const [badge, setBadge] = useState<Product['badge']>(productToEdit ? productToEdit.badge : 'New Arrival');
   const [sizes, setSizes] = useState<string[]>(productToEdit?.sizes || ['XS', 'S', 'M', 'L', 'XL']);
   const [fabric, setFabric] = useState(productToEdit?.fabric || 'Pure 100% Raw Silk & Hand-spun Organza');
   const [craftsmanship, setCraftsmanship] = useState(productToEdit?.craftsmanship || 'Hand-guided resham threadwork with delicate hem stitch detail');
@@ -45,6 +53,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [imageUrl, setImageUrl] = useState(productToEdit?.images[0] || PRESET_IMAGES[0].url);
   const [secondaryImageUrl, setSecondaryImageUrl] = useState(productToEdit?.images[1] || '');
 
+  const [extra,setExtra]=useState<string[]>(productToEdit?.images.slice(2)??[])
   const [colors, setColors] = useState<{ name: string; hex: string }[]>(
     productToEdit?.colors || [
       { name: 'Heritage Ivory', hex: '#F5F0E8' },
@@ -65,7 +74,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   };
 
   const handleAddColor = () => {
-    if (!newColorName.trim()) return;
+    if (!newColorName.trim() || colors.some(c => c.name.toLowerCase() === newColorName.trim().toLowerCase())) return;
     setColors([...colors, { name: newColorName.trim(), hex: newColorHex }]);
     setNewColorName('');
   };
@@ -86,7 +95,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !price || !imageUrl) {
+    if (busy || uploading) return;
+    if (originalPrice !== undefined && originalPrice < price) return alert('Original price cannot be less than the selling price.');
+    if (!sku.trim() || !name.trim() || price <= 0 || !imageUrl) {
       alert('Please provide product name, price, and primary image.');
       return;
     }
@@ -94,6 +105,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     const images = [imageUrl];
     if (secondaryImageUrl) images.push(secondaryImageUrl);
 
+    images.push(...extra);
     const product: Product = {
       id: productToEdit?.id || `dury-custom-${Date.now()}`,
       sku,
@@ -102,7 +114,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       price: Number(price),
       originalPrice: originalPrice ? Number(originalPrice) : undefined,
       category,
-      categoryLabel: categoryLabels[category],
+      categoryLabel: library.categories[category] || categoryLabels[category],
       collection,
       images,
       sizes,
@@ -113,7 +125,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       stock: Number(stock),
       badge: badge || undefined,
       description,
-      featured: productToEdit?.featured || false,
+      featured,
       createdAt: productToEdit?.createdAt || new Date().toISOString(),
     };
 
@@ -123,7 +135,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={uploading ? undefined : onClose}>
       <div
         className="animate-slide-up"
         onClick={(e) => e.stopPropagation()}
@@ -154,11 +166,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <Sparkles size={18} color="var(--color-forest)" />
             <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.4rem', color: 'var(--color-forest)', margin: 0 }}>
-              {productToEdit ? `Edit Garment: ${productToEdit.name}` : 'Add New Clothing Item to DURY'}
+              {productToEdit?.id ? `Edit Garment: ${productToEdit.name}` : 'Add New Clothing Item to DURY'}
             </h3>
           </div>
 
-          <button onClick={onClose} aria-label="Close" style={{ padding: '0.4rem', color: 'var(--color-forest)' }}>
+          <button onClick={uploading ? undefined : onClose} aria-label="Close" style={{ padding: '0.4rem', color: 'var(--color-forest)' }}>
             <X size={20} />
           </button>
         </div>
@@ -270,13 +282,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem' }}>
-                Stock Units Available *
+                Unallocated units
               </label>
               <input
                 type="number"
                 required
                 min={0}
-                value={stock}
+                disabled={!!productToEdit?.id} value={stock}
                 onChange={(e) => setStock(Number(e.target.value))}
                 style={{
                   width: '100%',
@@ -303,15 +315,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   backgroundColor: 'var(--color-sand-light)',
                 }}
               >
-                <option value="pret">Luxury Pret</option>
-                <option value="festive">Festive Collection</option>
-                <option value="modest">Modest & Kaftans</option>
-                <option value="everyday">Everyday Essentials</option>
-                <option value="shawls">Artisanal Shawls</option>
+                {Object.entries(Object.keys(library.categories).length?library.categories:categoryLabels).map(([id,label])=><option value={id} key={id}>{label}</option>)}
               </select>
             </div>
           </div>
 
+          <datalist id="collections">{library.collections.map(n=><option key={n}>{n}</option>)}</datalist>
           {/* Row 3: Collection and Badge */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div>
@@ -320,7 +329,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               </label>
               <input
                 type="text"
-                value={collection}
+                list="collections" value={collection}
                 onChange={(e) => setCollection(e.target.value)}
                 placeholder="Heritage Autumn, Solstice Silk, Atelier Lawn, Nomad Linen"
                 style={{
@@ -363,7 +372,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               Available Sizes (Check to include):
             </label>
             <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-              {AVAILABLE_SIZES.map((sz) => (
+              {Array.from(new Set([...AVAILABLE_SIZES,...(productToEdit?.sizes ?? [])])).map((sz) => (
                 <button
                   type="button"
                   key={sz}
@@ -461,11 +470,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           {/* Image Selection & Presets */}
           <div>
             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem' }}>
-              Primary Garment Image URL *
+              Primary photo URL *
             </label>
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.6rem' }}>
               <input
-                type="url"
+                disabled={uploading || busy} type="text" pattern="(https://|/images/).+" title="Use an HTTPS URL or an /images/ path"
                 required
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
@@ -480,6 +489,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               />
             </div>
 
+            <GarmentImage label="Upload primary photo" url={imageUrl} onChange={setImageUrl} disabled={busy || uploading} onUploading={setUploading} />
             {/* Quick Presets Picker */}
             <div style={{ backgroundColor: 'var(--color-sand-light)', padding: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-subtle)' }}>
               <span style={{ fontSize: '0.75rem', color: 'var(--color-forest)', fontWeight: 600, display: 'block', marginBottom: '0.4rem' }}>
@@ -491,7 +501,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <button
                     type="button"
                     key={idx}
-                    onClick={() => setImageUrl(p.url)}
+                    disabled={busy || uploading} onClick={() => setImageUrl(p.url)}
                     style={{
                       fontSize: '0.75rem',
                       padding: '0.25rem 0.6rem',
@@ -508,6 +518,28 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             </div>
           </div>
 
+          <section>
+            <h3>Gallery</h3>
+            <p>Drag to reorder. The first photo is the cover.</p>
+            <div className="media-grid">{[imageUrl,secondaryImageUrl,...extra].filter(Boolean).map((url,i,all)=>{
+              function apply(list:string[]){setImageUrl(list[0]??'');setSecondaryImageUrl(list[1]??'');setExtra(list.slice(2))}
+              return <div key={i} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',String(i))}
+                onDragOver={e=>e.preventDefault()} onDrop={e=>{
+                  e.preventDefault()
+                  const start=Number(e.dataTransfer.getData('text/plain'))
+                  if(Number.isInteger(start)&&start>=0&&start<all.length){const copy=[...all];copy.splice(i,0,...copy.splice(start,1));apply(copy)}
+                }}>
+                <img src={appPath(url)} alt={'Image '+(i+1)}/>
+                <button type="button" disabled={!i} onClick={()=>apply([url,...all.filter((_,n)=>n!==i)])}>Cover</button>
+                <button type="button" onClick={()=>apply(all.filter((_,n)=>n!==i))}>Remove</button>
+              </div>
+            })}</div>
+            <select value="" aria-label="Select library photo" onChange={e=>setExtra([...extra,e.target.value])}>
+              <option disabled value="">Add from library</option>
+              {library.media.map((url,i)=><option key={url} value={url}>Photo {i+1}</option>)}
+            </select>
+            <GarmentImage label="Add gallery photo" url="" onChange={url=>setExtra(old=>[...old,url])} disabled={busy||uploading||extra.length>=38} onUploading={setUploading}/>
+          </section>
           {/* Description & Details */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div>
@@ -566,11 +598,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               />
             </div>
             <div>
+              <GarmentImage optional label="Upload secondary photo" url={secondaryImageUrl} onChange={setSecondaryImageUrl} disabled={busy || uploading} onUploading={setUploading} />
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem' }}>
                 Secondary Angle Image URL (Optional)
               </label>
               <input
-                type="url"
+                disabled={uploading || busy} type="text" pattern="(https://|/images/).+" title="Use an HTTPS URL or an /images/ path"
                 value={secondaryImageUrl}
                 onChange={(e) => setSecondaryImageUrl(e.target.value)}
                 placeholder="https://..."
@@ -604,7 +637,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             />
           </div>
 
-          {/* Form Actions */}
+          <label><input type="checkbox" checked={featured} onChange={e=>setFeatured(e.target.checked)} /> Featured product</label>
+          {error && <p role="alert">{error}</p>}
           <div
             style={{
               display: 'flex',
@@ -614,11 +648,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               borderTop: '1px solid var(--border-subtle)',
             }}
           >
-            <button type="button" onClick={onClose} className="btn-secondary">
+            <button type="button" onClick={uploading ? undefined : onClose} className="btn-secondary">
               Cancel
             </button>
-            <button type="submit" className="btn-primary">
-              {productToEdit ? 'Save Changes' : 'Publish Garment to Catalog & POS'}
+            <button type="submit" disabled={busy || uploading} className="btn-primary">
+              {productToEdit?.id ? 'Save Changes' : 'Save draft'}
             </button>
           </div>
         </form>

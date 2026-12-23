@@ -1,3 +1,5 @@
+import {appPath} from '../../lib/paths'
+import {useContent} from '../../lib/site'
 import React from 'react';
 import { X, Feather, Scissors } from 'lucide-react';
 
@@ -7,6 +9,7 @@ interface OurStoryModalProps {
 }
 
 export const OurStoryModal: React.FC<OurStoryModalProps> = ({ isOpen, onClose }) => {
+  const copy=useContent()
   if (!isOpen) return null;
 
   return (
@@ -39,7 +42,7 @@ export const OurStoryModal: React.FC<OurStoryModalProps> = ({ isOpen, onClose })
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <img src="/images/dury-logo.jpeg" alt="DURY" style={{ height: '36px' }} />
+            <img src={appPath('/images/dury-logo.jpeg')} alt="DURY" style={{ height: '36px' }} />
             <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.4rem', color: 'var(--color-forest)', margin: 0 }}>
               The DURY Story & Atelier
             </h3>
@@ -52,6 +55,7 @@ export const OurStoryModal: React.FC<OurStoryModalProps> = ({ isOpen, onClose })
 
         {/* Content */}
         <div style={{ overflowY: 'auto', padding: 'clamp(1.5rem, 3vw, 2.5rem)' }}>
+          {copy.about?<p style={{whiteSpace:'pre-wrap'}}>{copy.about}</p>:<>
           <div style={{ textAlign: 'center', maxWidth: '580px', margin: '0 auto 2.5rem auto' }}>
             <span style={{ fontSize: '0.78rem', color: 'var(--color-champagne)', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase' }}>
               Handcrafted With Intention
@@ -81,7 +85,7 @@ export const OurStoryModal: React.FC<OurStoryModalProps> = ({ isOpen, onClose })
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '2rem', marginBottom: '2.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '2rem', marginBottom: '2.5rem' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--color-forest)', marginBottom: '0.5rem' }}>
                 <Feather size={18} color="var(--color-champagne)" />
@@ -119,6 +123,7 @@ export const OurStoryModal: React.FC<OurStoryModalProps> = ({ isOpen, onClose })
               Whether you visit our boutique atelier in Gulberg III, Lahore, or order from abroad, every piece is individually inspected, carefully pressed, and packed in breathable muslin for its journey to you.
             </p>
           </div>
+          </>}
         </div>
       </div>
     </div>

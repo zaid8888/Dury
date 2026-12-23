@@ -1,9 +1,15 @@
+import {appPath} from '../../lib/paths'
+import {marketing} from '../../lib/marketing'
+import {useRates} from '../../lib/shipping'
+import { tools } from '../../lib/tools'
+import { useCheckout } from '../../lib/commerce';
 import React, { useState } from 'react';
 import type { CartItem, WebOrder } from '../../types';
 import { X, CheckCircle2, ShieldAlert, Truck, CreditCard, Banknote, Building2 } from 'lucide-react';
-import { saveWebOrder, formatPrice, type CurrencyMode } from '../../lib/storage';
+import { formatPrice, type CurrencyMode } from '../../lib/storage';
 
 interface CheckoutModalProps {
+  userId?:string;
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
@@ -12,17 +18,19 @@ interface CheckoutModalProps {
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
-  isOpen,
+  userId,isOpen,
   onClose,
   items,
   currency,
   onOrderSuccess,
 }) => {
+  const [addresses,setAddresses]=useState<string[]>([])
+  React.useEffect(()=>{
+    if(userId && isOpen)void tools('account').then(data=>setAddresses(data?.profile?.addresses??[])).catch(()=>{})
+  },[userId,isOpen])
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const isFreeShipping = subtotal >= 20000;
+  const {rates,refresh}=useRates(isOpen)
   const [shippingMethod, setShippingMethod] = useState<'standard' | 'express'>('standard');
-  const shippingCost = shippingMethod === 'standard' ? (isFreeShipping ? 0 : 250) : 450;
-  const grandTotal = subtotal + shippingCost;
 
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bank_transfer' | 'card_demo'>('cod');
   const [formData, setFormData] = useState({
@@ -36,20 +44,45 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     orderNotes: '',
   });
 
+  const nation=formData.country.trim().toLowerCase()
+  const city=formData.city.trim().toLowerCase()
+  const rate=rates?.find(r=>r.country===nation&&r.city===city)??rates?.find(r=>r.country===nation&&!r.city)
+  const isFreeShipping=nation==='pakistan'&&subtotal>=20000
+  const shippingCost=shippingMethod==='standard'&&isFreeShipping?0:rate?.[shippingMethod]??0
+  const [code,setCode]=useState('')
+  const [offer,setOffer]=useState<{code:string;gross:number;saving:number}>()
+  const [offerError,setOfferError]=useState('')
+  const [checking,setChecking]=useState(false)
+  const applied=offer?.gross===subtotal&&offer.code===code?offer:undefined
+  const grandTotal=subtotal+shippingCost-(applied?.saving??0)
+  async function quote(){
+    setChecking(true);setOfferError('')
+    try{
+      const saving=await marketing<number>('quote',{code,gross:subtotal})
+      setOffer({code,gross:subtotal,saving})
+    }catch(e){setOfferError((e as Error).message)}
+    finally{setChecking(false)}
+  }
+  const [copied,setCopied]=useState(false)
   const [orderCompleted, setOrderCompleted] = useState<WebOrder | null>(null);
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const {saving,submit}=useCheckout();
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(!rate||!city||!nation)return
+    if (checking || (code && !applied))return
     if (!formData.fullName || !formData.phone || !formData.address) {
       alert('Please fill out all required contact and shipping details.');
       return;
     }
 
-    const orderNumber = `DRY-ORD-${Math.floor(100000 + Math.random() * 900000)}`;
+    const saved=await submit({channel:'web',coupon:applied?.code,items,method:paymentMethod,total:grandTotal,customer:formData,shipping:shippingMethod});
+    if(!saved){refresh();return}
+    const orderNumber=saved.reference;
     const newOrder: WebOrder = {
-      id: `ord-${Date.now()}`,
-      orderNumber,
-      createdAt: new Date().toISOString(),
+      id: saved.id,
+      orderNumber,tracking:saved.tracking,
+      createdAt: saved.createdAt,
       customer: { ...formData },
       items,
       subtotal,
@@ -59,7 +92,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       status: 'Pending Review',
     };
 
-    saveWebOrder(newOrder);
     setOrderCompleted(newOrder);
     onOrderSuccess(newOrder);
   };
@@ -67,7 +99,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={saving ? undefined : onClose}>
       <div
         className="animate-slide-up"
         onClick={(e) => e.stopPropagation()}
@@ -96,13 +128,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <img src="/images/dury-logo.jpeg" alt="DURY" style={{ height: '32px' }} />
+            <img src={appPath('/images/dury-logo.jpeg')} alt="DURY" style={{ height: '32px' }} />
             <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.35rem', color: 'var(--color-forest)', margin: 0 }}>
-              {orderCompleted ? 'Order Confirmed' : 'Atelier Checkout & Handoff'}
+              {orderCompleted ? 'Order received' : 'Checkout'}
             </h3>
           </div>
 
-          <button onClick={onClose} aria-label="Close checkout" style={{ padding: '0.4rem', color: 'var(--color-forest)' }}>
+          <button onClick={saving ? undefined : onClose} aria-label="Close checkout" style={{ padding: '0.4rem', color: 'var(--color-forest)' }}>
             <X size={20} />
           </button>
         </div>
@@ -135,9 +167,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 Thank You, {orderCompleted.customer.fullName}
               </h2>
               <p style={{ color: 'var(--color-muted-text)', fontSize: '0.92rem', maxWidth: '480px', margin: '0 auto 1.5rem auto' }}>
-                Your order reference is <strong style={{ color: 'var(--color-charcoal)' }}>{orderCompleted.orderNumber}</strong>. Our atelier team will review your garments and reach out via WhatsApp/phone to confirm sizing and dispatch details.
+                Your order reference is <strong style={{ color: 'var(--color-charcoal)' }}>{orderCompleted.orderNumber}</strong>. Our atelier team will review your order before dispatch.
               </p>
 
+              {orderCompleted.tracking&&<div className="order-status">
+                <p>Save this private code to <a href={appPath('/track')}>track your order</a>.</p>
+                <code>{orderCompleted.tracking}</code>
+                <button type="button" className="btn-secondary" onClick={async()=>{
+                  const text=orderCompleted.orderNumber+' · '+orderCompleted.tracking
+                  try{await navigator.clipboard.writeText(text);setCopied(true)}catch{prompt('Save tracking details',text)}
+                }}>{copied?'Copied':'Copy reference and code'}</button>
+                <p>Unpaid orders expire after 24 hours unless confirmed.</p>
+              </div>}
               {/* Order summary card */}
               <div
                 style={{
@@ -169,13 +210,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               </div>
 
-              <button onClick={onClose} className="btn-primary" style={{ padding: '0.85rem 2rem' }}>
+              <button onClick={saving ? undefined : onClose} className="btn-primary" style={{ padding: '0.85rem 2rem' }}>
                 Back to DURY Storefront
               </button>
             </div>
           ) : (
             /* Checkout Form */
             <form onSubmit={handleSubmitOrder}>
+              {!!addresses.length && <label>Saved address<select value="" onChange={e=>setFormData({...formData,address:e.target.value})}>
+                <option value="">Select address</option>{addresses.map((a,i)=><option key={i}>{a}</option>)}</select></label>}
               {/* Honest Demo Disclaimer Note as required by brief */}
               <div
                 style={{
@@ -193,14 +236,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               >
                 <ShieldAlert size={18} color="var(--color-champagne)" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div>
-                  <strong>Storefront Demonstration Notice:</strong> This checkout records real demo orders to inventory and deducts stock, but does not capture live payment gateway transactions. For real orders, DURY coordinates directly with clients on COD or Raast bank transfer.
+                  <strong>Demo checkout</strong> Use sample details. No payment will be taken. Unpaid, unconfirmed reservations expire after 24 hours.
                 </div>
               </div>
 
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
                   gap: '2rem',
                 }}
               >
@@ -231,7 +274,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,155px),1fr))', gap: '0.75rem' }}>
                       <div>
                         <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.3rem' }}>
                           Email Address *
@@ -292,12 +335,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,155px),1fr))', gap: '0.75rem' }}>
                       <div>
                         <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.3rem' }}>
                           City *
                         </label>
-                        <select
+                        <input list="delivery-cities"
                           value={formData.city}
                           onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                           style={{
@@ -307,7 +350,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                             borderRadius: 'var(--button-radius)',
                             backgroundColor: 'var(--color-sand-light)',
                           }}
-                        >
+                        />
+                        <datalist id="delivery-cities">
                           <option value="Lahore">Lahore</option>
                           <option value="Karachi">Karachi</option>
                           <option value="Islamabad">Islamabad</option>
@@ -317,8 +361,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           <option value="Multan">Multan</option>
                           <option value="Sialkot">Sialkot</option>
                           <option value="Quetta">Quetta</option>
-                          <option value="International">International Delivery</option>
-                        </select>
+                        </datalist>
                       </div>
 
                       <div>
@@ -391,13 +434,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           onChange={() => setShippingMethod('standard')}
                         />
                         <div>
-                          <strong style={{ color: 'var(--color-forest)' }}>Standard Domestic Courier (3-5 days)</strong>
+                          <strong style={{ color: 'var(--color-forest)' }}>Standard delivery</strong>
                           <div style={{ fontSize: '0.74rem', color: 'var(--color-muted-text)' }}>
-                            {isFreeShipping ? 'Complimentary on orders above Rs. 20,000' : 'Reliable door-to-door courier'}
+                            {isFreeShipping ? 'Complimentary from Rs. 20,000' : 'Reliable door-to-door courier'}
                           </div>
                         </div>
                       </div>
-                      <span style={{ fontWeight: 600 }}>{isFreeShipping ? 'FREE' : formatPrice(250, currency)}</span>
+                      <span style={{ fontWeight: 600 }}>{isFreeShipping ? 'FREE' : rate?formatPrice(rate.standard,currency):'—'}</span>
                     </label>
 
                     <label
@@ -421,14 +464,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           onChange={() => setShippingMethod('express')}
                         />
                         <div>
-                          <strong style={{ color: 'var(--color-forest)' }}>Express Priority Dispatch (1-2 days)</strong>
+                          <strong style={{ color: 'var(--color-forest)' }}>Express delivery</strong>
                           <div style={{ fontSize: '0.74rem', color: 'var(--color-muted-text)' }}>Priority air cargo handling</div>
                         </div>
                       </div>
-                      <span style={{ fontWeight: 600 }}>{formatPrice(450, currency)}</span>
+                      <span style={{ fontWeight: 600 }}>{rate?formatPrice(rate.express,currency):'—'}</span>
                     </label>
                   </div>
 
+                  <div style={{margin:'1rem 0'}}>
+                    <label>Coupon code (optional)
+                      <input style={{display:"block",width:"100%",padding:"0.65rem",border:"1px solid var(--border-subtle)",borderRadius:4,margin:"6px 0"}} aria-label="Coupon code" maxLength={24} disabled={checking||saving} value={code} onChange={e=>{setCode(e.target.value.trim().toUpperCase());setOffer(undefined);setOfferError('')}}/>
+                    </label>
+                    {code&&<button type="button" disabled={checking||saving} className="btn-secondary" onClick={()=>applied?setCode(''):void quote()}>{applied?'Remove':'Apply coupon'}</button>}
+                    <p role="status">{applied?'You save '+formatPrice(applied.saving,currency):offerError|| (code?'Apply or clear this code before ordering.':'')}</p>
+                  </div>
+                  {!rate&&<div role="status">{!rates?'Loading shipping rates…':rates.length?'No shipping rate for this destination. Check city and country.':'Could not load shipping rates.'} <button type="button" onClick={refresh}>Retry</button></div>}
                   {/* Payment Methods */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.5rem' }}>
                     <label
@@ -469,7 +520,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <Building2 size={17} color="var(--color-forest)" />
                       <div>
                         <strong>Raast / Direct Bank Transfer</strong>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--color-muted-text)' }}>Instant bank transfer to DURY Atelier Account</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--color-muted-text)' }}>Demo only. Do not transfer funds.</div>
                       </div>
                     </label>
 
@@ -512,21 +563,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
                       <span style={{ color: 'var(--color-muted-text)' }}>Shipping & Courier</span>
-                      <span>{shippingCost === 0 ? 'FREE' : formatPrice(shippingCost, currency)}</span>
+                      <span>{!rate?'—':shippingCost === 0 ? 'FREE' : formatPrice(shippingCost, currency)}</span>
                     </div>
+                    {applied&&<p>{applied.code} · −{formatPrice(applied.saving,currency)}</p>}
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.6rem', marginTop: '0.4rem', fontWeight: 700, fontSize: '1.05rem', color: 'var(--color-forest)' }}>
                       <span>Grand Total</span>
-                      <span>{formatPrice(grandTotal, currency)}</span>
+                      <span>{rate?formatPrice(grandTotal, currency):'—'}</span>
                     </div>
                   </div>
 
                   <button
-                    type="submit"
+                    type="submit" disabled={saving||checking||!!(code&&!applied)||!rate||!city}
                     className="btn-primary"
                     style={{ width: '100%', padding: '1rem', justifyContent: 'center' }}
                   >
                     <Truck size={17} />
-                    <span>Confirm & Place Bespoke Order</span>
+                    <span>{saving ? "Placing order..." : "Place demo order"}</span>
                   </button>
                 </div>
               </div>

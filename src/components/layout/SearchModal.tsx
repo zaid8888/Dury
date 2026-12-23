@@ -1,3 +1,4 @@
+import {appPath} from '../../lib/paths'
 import React, { useState } from 'react';
 import type { Product } from '../../types';
 import { Search, X, ArrowRight } from 'lucide-react';
@@ -25,10 +26,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const results = query.trim()
     ? products.filter(
         (p) =>
-          p.name.toLowerCase().includes(query.toLowerCase()) ||
-          p.sku.toLowerCase().includes(query.toLowerCase()) ||
-          p.categoryLabel.toLowerCase().includes(query.toLowerCase()) ||
-          p.fabric.toLowerCase().includes(query.toLowerCase())
+          p.name.toLowerCase().includes(query.trim().toLowerCase()) ||
+          p.sku.toLowerCase().includes(query.trim().toLowerCase()) ||
+          p.categoryLabel.toLowerCase().includes(query.trim().toLowerCase()) ||
+          p.fabric.toLowerCase().includes(query.trim().toLowerCase())
       )
     : [];
 
@@ -55,7 +56,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           <input
             type="text"
             autoFocus
-            placeholder="Search our 30 ladies clothes by name, fabric, or SKU..."
+            placeholder="Search by name, fabric, or SKU..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{
@@ -67,7 +68,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               fontFamily: 'inherit',
             }}
           />
-          <button onClick={onClose} style={{ color: 'var(--color-forest)', padding: '0.2rem' }}>
+          <button aria-label="Close search" onClick={onClose} style={{ color: 'var(--color-forest)', padding: '0.2rem' }}>
             <X size={20} />
           </button>
         </div>
@@ -104,7 +105,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     cursor: 'pointer',
                   }}
                 >
-                  <img src={p.images[0]} alt="" style={{ width: '48px', height: '62px', objectFit: 'cover', borderRadius: '3px' }} />
+                  <img src={appPath(p.images[0])} alt="" style={{ width: '48px', height: '62px', objectFit: 'cover', borderRadius: '3px' }} />
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '0.74rem', color: 'var(--color-champagne)', fontWeight: 600 }}>{p.categoryLabel} &bull; {p.sku}</div>
                     <div style={{ fontFamily: 'var(--font-heading)', fontSize: '1.15rem', color: 'var(--color-forest)' }}>{p.name}</div>

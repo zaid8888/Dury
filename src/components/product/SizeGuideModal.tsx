@@ -75,7 +75,7 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({ isOpen, onClose 
 
         {/* Body */}
         <div style={{ overflowY: 'auto', padding: '1.75rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap:'wrap',gap:'1rem', alignItems: 'center', marginBottom: '1.25rem' }}>
             <p style={{ fontSize: '0.86rem', color: 'var(--color-muted-text)', margin: 0 }}>
               Standard finished garment measurements. For loose/relaxed fit kurtas, choose your true size.
             </p>

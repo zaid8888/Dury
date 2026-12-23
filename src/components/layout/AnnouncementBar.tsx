@@ -1,3 +1,4 @@
+import {useContent} from '../../lib/site'
 import React, { useState } from 'react';
 import type { CurrencyMode } from '../../lib/storage';
 
@@ -12,6 +13,7 @@ export const AnnouncementBar: React.FC<AnnouncementBarProps> = ({
   onCurrencyChange,
   onOpenStoreInfo,
 }) => {
+  const copy=useContent()
   const [visible, setVisible] = useState(true);
 
   if (!visible) return null;
@@ -41,7 +43,7 @@ export const AnnouncementBar: React.FC<AnnouncementBarProps> = ({
           backgroundColor: 'var(--color-champagne)'
         }} />
         <span style={{ fontWeight: 500, fontSize: '0.78rem' }}>
-          Handcrafted with intention &bull; Complimentary bespoke sizing on all bespoke orders
+          {copy.banner||'Handcrafted with intention • Complimentary bespoke sizing on all bespoke orders'}
         </span>
       </div>
 

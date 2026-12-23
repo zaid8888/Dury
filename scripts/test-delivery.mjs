@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+
+export async function testDelivery(db,scalar){
+  await db.exec("reset role;update dury_private.staff set role='owner' where user_id=auth.uid();set role authenticated")
+  const call=async(fn,...args)=>(await db.query('select public.dury_'+fn+'($1,$2) result',args)).rows[0].result
+  const delivery=(op,args)=>call('delivery',op,JSON.stringify(args))
+  const rate={country:'Pakistan',city:'Lahore',standard:320,express:620}
+  await delivery('rate',rate)
+  const product=(await scalar('select public.dury_store()')).find(x=>x.sku==='PHASE2')
+  const option=product.options.find(v=>v.price===1000)
+  const inv=await scalar('select public.dury_inventory()')
+  const revision=inv.products.find(p=>p.id===product.id).revision
+  await db.query("select public.dury_count($1,$2,'recount',$3,'Test')",[product.id,revision,JSON.stringify({[option.id]:8})])
+  const payload={channel:'web',customer:{fullName:'Sample',phone:'01234',address:'Private',city:'Lahore',country:'Pakistan'},items:[{id:option.id,price:1000,quantity:1}],shipping:'standard',total:1320,method:'bank_transfer'}
+  const checkout=(ticket,fields={})=>call('checkout',ticket,JSON.stringify({...payload,...fields}))
+  const process=(id,rev,action)=>db.query('select public.dury_process($1,$2,$3)',[id,rev,action])
+  await db.exec("reset role;set dury.actor='';set role anon")
+  await assert.rejects(delivery('rate',rate),{code:'42501'})
+  await assert.rejects(checkout(crypto.randomUUID(),{total:1250}),/amount/)
+  const id=crypto.randomUUID()
+  const order=await checkout(id)
+  assert.ok(order.tracking)
+  assert.equal((await checkout(id)).tracking,order.tracking)
+  await assert.rejects(call('track',order.reference,'wrong'),/private/)
+  const info=await call('track',order.reference,order.tracking)
+  assert.equal(info.state,'Pending')
+  assert.ok(!JSON.stringify(info).includes('Private'))
+  const expiring=crypto.randomUUID()
+  const confirmed=crypto.randomUUID()
+  await checkout(expiring)
+  await checkout(confirmed)
+  await db.exec("reset role;set dury.actor='00000000-0000-4000-8000-000000000001'; set role authenticated")
+  await assert.rejects(scalar('select dury_private.expire_web_orders()'),{code:'42501'})
+  await process(confirmed,1,'Confirmed')
+  const payment={id,amount:1320,revision:1,reference:'TEST-001'}
+  await assert.rejects(delivery('payment',{...payment,amount:100}),/amount/)
+  await delivery('payment',payment)
+  await db.exec('reset role')
+  await db.query("update dury_private.orders set expires_at=now()-interval '1 hour' where id in ($1,$2,$3)",[id,confirmed,expiring])
+  assert.equal(await scalar('select dury_private.expire_web_orders()'),1)
+  assert.equal(await scalar('select dury_private.expire_web_orders()'),0)
+  assert.equal((await db.query('select reserved from dury_private.inventory where variant_id=$1',[option.id])).rows[0].reserved,2)
+  await db.exec('set role authenticated')
+  await process(confirmed,2,'Packed')
+  const shipping={id:confirmed,revision:3,courier:'Sample',reference:'WB-1'}
+  await assert.rejects(delivery('ship',shipping),/Verify/)
+  await assert.rejects(process(confirmed,3,'Shipped'),/shipment/)
+  await process(id,2,'Confirmed')
+  await process(id,3,'Packed')
+  await delivery('ship',{...shipping,id,revision:4})
+  assert.equal((await call('track',order.reference,order.tracking)).waybill,'WB-1')
+  await process(id,5,'Delivered')
+  const unit=(await scalar('select public.dury_sales()')).orders.find(o=>o.id===id).units[0]
+  await db.query("select public.dury_process($1,6,'Partial',$2,null,'200|test')",[id,unit.id])
+  await delivery('refund',{id,revision:7,reference:'RF-1',amount:200})
+  await assert.rejects(delivery('refund',{id,revision:8,reference:'RF-2',amount:1}),/outstanding/)
+  const cod=crypto.randomUUID()
+  await checkout(cod,{method:'cod'})
+  await assert.rejects(delivery('payment',{...payment,id:cod}),/COD/)
+  await delivery('remove_rate',rate)
+  console.log('Rates, private tracking, expiry, dispatch, transfer verification, COD and refunds passed')
+}

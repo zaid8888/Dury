@@ -1,3 +1,6 @@
+import {appPath} from '../../lib/paths'
+import {Reviews} from './Reviews'
+import { available, option } from '../../lib/commerce';
 import React, { useState } from 'react';
 import type { Product } from '../../types';
 import {
@@ -20,7 +23,7 @@ interface ProductDetailModalProps {
   currency: CurrencyMode;
   isWishlisted: boolean;
   onToggleWishlist: (id: string) => void;
-  onAddToCart: (product: Product, size: string, color: string, quantity: number) => void;
+  onAddToCart: (product: Product, size: string, color: string, quantity: number) => boolean;
   onOpenSizeGuide: () => void;
   relatedProducts: Product[];
   onSelectRelated: (product: Product) => void;
@@ -38,19 +41,22 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onSelectRelated,
 }) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes[0] || 'M');
-  const [selectedColor, setSelectedColor] = useState<string>(product?.colors[0]?.name || 'Natural');
+  const [selectedSize, setSelectedSize] = useState<string>(product?.options?.[0]?.size || product?.sizes[0] || 'M');
+  const [selectedColor, setSelectedColor] = useState<string>(product?.options?.[0]?.color || product?.colors[0]?.name || 'Natural');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<'details' | 'fabric' | 'care'>('details');
   const [addSuccessMessage, setAddSuccessMessage] = useState(false);
 
   if (!product) return null;
 
-  const isOutOfStock = product.stock <= 0;
+  const choice=option(product,selectedSize,selectedColor)
+  const gallery=choice?.photo?[choice.photo,...product.images.filter(img=>img!==choice.photo)]:product.images
+  const stock = available(product,selectedSize,selectedColor);
+  const isOutOfStock = stock <= 0;
 
   const handleAdd = () => {
     if (isOutOfStock) return;
-    onAddToCart(product, selectedSize, selectedColor, quantity);
+    if (!onAddToCart({...product,price:choice?.price??product.price,images:gallery}, selectedSize, selectedColor, quantity)) return;
     setAddSuccessMessage(true);
     setTimeout(() => setAddSuccessMessage(false), 2500);
   };
@@ -113,7 +119,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             overflowY: 'auto',
             padding: 'clamp(1.5rem, 3vw, 2.5rem)',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))',
             gap: 'clamp(1.5rem, 3vw, 3rem)',
           }}
         >
@@ -131,7 +137,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               }}
             >
               <img
-                src={product.images[activeImageIndex] || product.images[0]}
+                src={appPath(gallery[activeImageIndex] || gallery[0])}
                 alt={product.name}
                 style={{
                   width: '100%',
@@ -147,9 +153,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             </div>
 
             {/* Thumbnails */}
-            {product.images.length > 1 && (
+            {gallery.length > 1 && (
               <div style={{ display: 'flex', gap: '0.6rem' }}>
-                {product.images.map((img, idx) => (
+                {gallery.map((img, idx) => (
                   <button
                     key={idx}
                     onClick={() => setActiveImageIndex(idx)}
@@ -162,7 +168,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       padding: 0,
                     }}
                   >
-                    <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={appPath(img)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </button>
                 ))}
               </div>
@@ -190,11 +196,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <p style={{ fontSize: '0.9rem', color: 'var(--color-muted-text)', marginBottom: '1.25rem' }}>
               {product.subtitle}
             </p>
+              <Reviews key={product.id} product={product.id}/>
 
             {/* Price Row */}
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.75rem', marginBottom: '1.5rem' }}>
               <span style={{ fontSize: '1.65rem', fontWeight: 600, color: 'var(--color-charcoal)' }}>
-                {formatPrice(product.price, currency)}
+                {formatPrice(choice?.price??product.price, currency)}
               </span>
               {product.originalPrice && (
                 <span style={{ fontSize: '1rem', textDecoration: 'line-through', color: 'var(--color-muted-text)' }}>
@@ -209,7 +216,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   marginLeft: 'auto',
                 }}
               >
-                {isOutOfStock ? 'Sold Out' : `In Stock (${product.stock} available)`}
+                {isOutOfStock ? 'Sold Out' : `In Stock (${stock} available)`}
               </span>
             </div>
 
@@ -218,11 +225,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.5rem' }}>
                 Color: <span style={{ fontWeight: 400, color: 'var(--color-muted-text)' }}>{selectedColor}</span>
               </label>
-              <div style={{ display: 'flex', gap: '0.65rem' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
                 {product.colors.map((c, i) => (
                   <button
                     key={i}
-                    onClick={() => setSelectedColor(c.name)}
+                    onClick={() => {setSelectedColor(c.name);setQuantity(1);setActiveImageIndex(0)}}
                     title={c.name}
                     style={{
                       display: 'flex',
@@ -277,7 +284,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 {product.sizes.map((sz) => (
                   <button
                     key={sz}
-                    onClick={() => setSelectedSize(sz)}
+                    onClick={() => {setSelectedSize(sz);setQuantity(1);setActiveImageIndex(0)}}
                     style={{
                       padding: '0.5rem 0.9rem',
                       borderRadius: 'var(--button-radius)',
@@ -317,8 +324,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </button>
                 <span style={{ padding: '0 0.8rem', fontSize: '0.9rem', fontWeight: 600 }}>{quantity}</span>
                 <button
-                  onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
-                  disabled={quantity >= product.stock || isOutOfStock}
+                  onClick={() => setQuantity((q) => Math.min(stock, q + 1))}
+                  disabled={quantity >= stock || isOutOfStock}
                   style={{ padding: '0.65rem 0.9rem', fontSize: '1rem', fontWeight: 600 }}
                 >
                   +
@@ -451,7 +458,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
+                gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,155px),1fr))',
                 gap: '0.75rem',
                 backgroundColor: 'var(--color-sand-light)',
                 padding: '0.85rem',
@@ -512,7 +519,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   }}
                 >
                   <img
-                    src={rel.images[0]}
+                    src={appPath(rel.images[0])}
                     alt={rel.name}
                     style={{ width: '38px', height: '48px', objectFit: 'cover', borderRadius: '2px' }}
                   />

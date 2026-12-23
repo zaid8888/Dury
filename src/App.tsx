@@ -1,23 +1,21 @@
-import { useState, useEffect } from 'react';
+import {appPath,currentRoute} from './lib/paths'
+import {Content,site,type Copy} from './lib/site'
+import {lazy,Suspense} from 'react'
+import {Tracking} from './components/cart/Tracking'
+import {tools} from './lib/tools'
+import { useState, useEffect, useRef, useCallback } from 'react';
 import type { Product, CartItem, ProductCategory, WebOrder } from './types';
 import {
-  getStoredProducts,
-  saveProduct,
-  deleteProduct,
   getWishlistIds,
-  toggleWishlistId,
+
   getStoredCurrency,
   setStoredCurrency,
   type CurrencyMode,
-  CATALOG_CHANGE_EVENT,
-  isManagerAuthenticated,
-  setManagerAuthenticated,
-  MANAGER_AUTH_CHANGE_EVENT,
-  isCustomerAuthenticated,
-  CUSTOMER_AUTH_CHANGE_EVENT,
 } from './lib/storage';
 
 // Layout Components
+import { available, option } from './lib/commerce';
+import { supabase } from './lib/account';
 import { AnnouncementBar } from './components/layout/AnnouncementBar';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
@@ -40,10 +38,10 @@ import { CheckoutModal } from './components/cart/CheckoutModal';
 import { WishlistDrawer } from './components/cart/WishlistDrawer';
 
 // Operational Panels
-import { AdminClothingManager } from './components/admin/AdminClothingManager';
+const AdminClothingManager=lazy(()=>import('./components/admin/AdminClothingManager').then(m=>({default:m.AdminClothingManager})))
 import { POSTerminal } from './components/pos/POSTerminal';
-import { ManagerPinModal } from './components/admin/ManagerPinModal';
-import { UnifiedAuthModal } from './components/auth/UnifiedAuthModal';
+import { AccountDialog } from './components/auth/AccountDialog';
+import { useAccount, signOut } from './lib/account';
 
 // Pages Modals
 import { OurStoryModal } from './components/pages/OurStoryModal';
@@ -54,90 +52,224 @@ import {
   Sparkles,
   ArrowRight,
   RotateCcw,
-  Lock,
 } from 'lucide-react';
 
+function decodeSegment(value=''){
+  try{return decodeURIComponent(value)}catch{return ''}
+}
 export function App() {
   // Global Data State
   const [products, setProducts] = useState<Product[]>([]);
-  const [cart, setCart] = useState<CartItem[]>(() => {
-    try {
-      const raw = localStorage.getItem('dury_cart_items_v1');
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [storeError,setStoreError]=useState(false);
+  const request=useRef(0);
+  const [cart, setCart] = useState<CartItem[]>([])
 
-  const [wishlist, setWishlist] = useState<string[]>([]);
-  const [currency, setCurrency] = useState<CurrencyMode>('PKR');
+  const [wishlist, setWishlist] = useState<string[]>(getWishlistIds);
+  const [currency, setCurrency] = useState<CurrencyMode>(getStoredCurrency);
 
   // Navigation State
-  const [activeTab, setActiveTab] = useState<'home' | 'shop' | 'story' | 'journal' | 'pos' | 'admin'>('home');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [path,setPath]=useState(currentRoute)
+  const [historyVisit,setHistoryVisit]=useState(0)
+  const [,section,adminSection]=path.split('/')
+  const activeTab=['category','collection','product'].includes(section)?'shop':section==='admin'||section==='pos'||section==='shop'||section==='track'?section:'home'
+  function navigatePath(next:string,replace=false){
+    if(next!==currentRoute()){
+      if(replace)window.history.replaceState(null,'',appPath(next))
+      else window.history.pushState(null,'',appPath(next))
+    }
+    setPath(next)
+  }
+  function setActiveTab(tab:'home'|'shop'|'admin'|'pos'){
+    navigatePath(tab==='home'?'/':'/'+tab)
+  }
+  const [copy,setCopy]=useState<Copy>({})
+  const [returnPath,setReturnPath]=useState('/shop')
+  const routeValue=decodeSegment(adminSection)
+  const selectedCategory=section==='category'?routeValue:'all'
+  const collection=section==='collection'?routeValue:''
+  const selectedProduct=section==='product'?products.find(p=>p.id===routeValue)??null:null
+  function setSelectedCategory(name:string){
+    navigatePath(name==='all'?'/shop':'/category/'+encodeURIComponent(name))
+  }
+  function setSelectedProduct(p:Product|null){
+    if(!p){navigatePath(returnPath,true);return}
+    if(section!=='product')setReturnPath(path)
+    navigatePath('/product/'+encodeURIComponent(p.id),section==='product')
+  }
+  useEffect(()=>{
+    let current=true
+    if(activeTab!=='admin'&&activeTab!=='pos'){
+      site<Copy>('live').then(d=>{if(current)setCopy(d??{})}).catch(()=>{})
+    }
+    return ()=>{current=false}
+  },[activeTab])
+  useEffect(()=>{
+    const name=selectedProduct?.name||collection||(selectedCategory!=='all'?selectedCategory:activeTab==='shop'?'Shop':'')
+    document.title=name?name+' | DURY':copy.title||'DURY | Handcrafted with Intention'
+    document.querySelector('meta[name="description"]')?.setAttribute('content',selectedProduct?.description||copy.description||'Discover handmade Pakistani clothing and bespoke tailoring at DURY.')
+    let canonical=document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+    if(!canonical){canonical=document.createElement('link');canonical.rel='canonical';document.head.append(canonical)}
+    canonical.href=location.origin+appPath(path)
+  },[path,activeTab,copy,selectedProduct,collection,selectedCategory])
+
   const [selectedSizeFilter, setSelectedSizeFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'featured' | 'price_asc' | 'price_desc' | 'newest'>('featured');
   const [shopSearch, setShopSearch] = useState('');
 
   // Modals & Drawers State
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
   const [isOurStoryOpen, setIsOurStoryOpen] = useState(false);
-  const [policyModal, setPolicyModal] = useState<{ isOpen: boolean; tab: 'shipping' | 'returns' | 'faq' | 'contact' }>({
+  const [policyModal, setPolicyModal] = useState<{ isOpen: boolean; tab: 'shipping' | 'returns' | 'faq' | 'contact' | 'privacy' | 'terms' }>({
     isOpen: false,
     tab: 'shipping',
   });
 
   // Manager / Staff & Customer Access State
-  const [isManagerAuth, setIsManagerAuth] = useState<boolean>(() => isManagerAuthenticated());
-  const [isCustomerAuth, setIsCustomerAuth] = useState<boolean>(() => isCustomerAuthenticated());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
-  const [pendingTargetTab, setPendingTargetTab] = useState<'pos' | 'admin' | null>(null);
+  const [ready,setReady]=useState(false)
+  const account = useAccount();
+  const [recovery,setRecovery]=useState(false)
+  useEffect(()=>{
+    function recover(){setRecovery(true);setIsAuthModalOpen(true)}
+    window.addEventListener('dury:recovery',recover)
+    return ()=>window.removeEventListener('dury:recovery',recover)
+  },[])
+  useEffect(()=>{
+    function restorePage(){
+      setPath(currentRoute())
+      setHistoryVisit(n=>n+1)
+      setIsAuthModalOpen(false)
+      setIsCartOpen(false)
+      setIsWishlistOpen(false)
+      setIsSearchOpen(false)
+      setIsCheckoutOpen(false)
+      setIsOurStoryOpen(false)
+    }
+    window.addEventListener('popstate',restorePage)
+    return ()=>window.removeEventListener('popstate',restorePage)
+  },[])
 
-  // Load and subscribe to catalog updates
-  const reloadCatalog = () => {
-    setProducts(getStoredProducts());
-  };
+  const reloadCatalog = useCallback(async () => {
+    const token=++request.current
+    if(!navigator.onLine){
+      setStoreError(true)
+      if(activeTab==='pos'){
+        const cached=sessionStorage.getItem('dury_pos_catalog')
+        if(cached)setProducts(JSON.parse(cached))
+      }
+      return
+    }
+    const {data,error}=await supabase.rpc('dury_store')
+    if(token!==request.current) return
+    setStoreError(!!error)
+    if(error) return
+    const fresh:Product[]=data
+    setProducts(fresh)
+    if(activeTab==='pos')try{sessionStorage.setItem('dury_pos_catalog',JSON.stringify(fresh))}catch{sessionStorage.removeItem('dury_pos_catalog')}
+    setReady(true)
+    setCart(old=>old.map(item=>{
+      const current=fresh.find(p=>p.id===item.product.id)
+      return {...item,product:current ? {...current,price:option(current,item.selectedSize,item.selectedColor)?.price??current.price} : {...item.product,stock:0,options:[]}}
+    }))
+  },[activeTab])
 
-  useEffect(() => {
-    reloadCatalog();
-    setWishlist(getWishlistIds());
-    setCurrency(getStoredCurrency());
+  useEffect(()=>{
+    const initial=setTimeout(reloadCatalog,0)
+    const timer=setInterval(()=>{if (!document.hidden) void reloadCatalog()},30000)
+    window.addEventListener('online',reloadCatalog)
+    window.addEventListener('focus',reloadCatalog)
+    return ()=>{
+      clearTimeout(initial)
+      clearInterval(timer)
+      window.removeEventListener('online',reloadCatalog)
+      window.removeEventListener('focus',reloadCatalog)
+    }
+  },[reloadCatalog])
 
-    const handleCatalogEvent = () => {
-      reloadCatalog();
-    };
+  const [owner,setOwner]=useState<string>()
+  const [syncError,setSyncError]=useState(false)
+  const identity=account.loading?undefined:account.id??'guest'
+  const packed=JSON.stringify({items:cart.map(i=>({id:i.product.id,size:i.selectedSize,color:i.selectedColor,quantity:i.quantity})),wishlist})
+  const saved=useRef('')
+  const importing=useRef<string|undefined>(undefined)
+  useEffect(()=>{
+    if(!identity||!ready||owner===identity)return
+    let cancelled=false
+    async function restore(){
+      try{
+        const basket=identity==='guest'?{}:(await tools('account')).basket
+        if(cancelled)return
+        if(Array.isArray(basket?.items)&&Array.isArray(basket.wishlist)){
+          const items:CartItem[]=[]
+          for(const line of basket.items){
+            if(!line || !Number.isSafeInteger(line.quantity)||line.quantity<1)continue
+            const {id,size,color,quantity}=line
+            const p=products.find(x=>x.id===id)
+            if(!p)continue
+            const v=option(p,size,color)
+            if(v)items.push({id:[id,size,color].join('_'),selectedSize:size,selectedColor:color,quantity,product:{...p,price:v.price??p.price}})
+          }
+          setCart(items)
+          setWishlist(basket.wishlist.filter((id:unknown)=>typeof id==='string'))
+          saved.current=JSON.stringify(basket)
+        }else{
+          let guest:unknown
+          try{guest=JSON.parse(localStorage.getItem('dury_cart_items_v1')||'[]')}catch{guest=[]}
+          const restored:CartItem[]=[]
+          if(Array.isArray(guest))for(const line of guest){
+            const p=products.find(x=>x.id===line?.product?.id)
+            if(!p||!Number.isSafeInteger(line.quantity)||line.quantity<1)continue
+            const {selectedSize,selectedColor,quantity}=line
+            const v=option(p,selectedSize,selectedColor)
+            if(v)restored.push({id:[p.id,selectedSize,selectedColor].join('_'),selectedSize,selectedColor,quantity,product:{...p,price:v.price??p.price}})
+          }
+          setCart(restored)
+          setWishlist(getWishlistIds())
+          importing.current=identity==='guest'?undefined:identity
+          saved.current=''
+        }
+        setSyncError(false)
+        setOwner(identity)
+      }catch{if(!cancelled)setSyncError(true)}
+    }
+    void restore()
+    return ()=>{cancelled=true}
+  },[identity,owner,products,ready])
+  useEffect(()=>{
+    if(!identity||owner!==identity)return
+    if(identity==='guest'){
+      try{
+        localStorage.setItem('dury_cart_items_v1',JSON.stringify(cart))
+        localStorage.setItem('dury_wishlist_ids_v1',JSON.stringify(wishlist))
+      }catch{queueMicrotask(()=>setSyncError(true))}
+      return
+    }
+    if(saved.current===packed)return
+    let cancelled=false
+    const timer=setTimeout(async()=>{
+      const {data}=await supabase.auth.getSession()
+      if(cancelled||data.session?.user.id!==identity)return
+      try{
+        await tools('basket',JSON.parse(packed))
+        if(!cancelled){
+          if(importing.current===identity){
+            localStorage.removeItem('dury_cart_items_v1')
+            localStorage.removeItem('dury_wishlist_ids_v1')
+            importing.current=undefined
+          }
+          saved.current=packed
+          setSyncError(false)
+        }
+      }catch{if(!cancelled)setSyncError(true)}
+    },250)
+    return ()=>{cancelled=true;clearTimeout(timer)}
+  },[identity,owner,packed,cart,wishlist])
 
-    const handleAuthEvent = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      setIsManagerAuth(Boolean(customEvent.detail?.authenticated));
-    };
-
-    const handleCustomerAuthEvent = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      setIsCustomerAuth(Boolean(customEvent.detail?.authenticated));
-    };
-
-    window.addEventListener(CATALOG_CHANGE_EVENT, handleCatalogEvent);
-    window.addEventListener(MANAGER_AUTH_CHANGE_EVENT, handleAuthEvent);
-    window.addEventListener(CUSTOMER_AUTH_CHANGE_EVENT, handleCustomerAuthEvent);
-
-    return () => {
-      window.removeEventListener(CATALOG_CHANGE_EVENT, handleCatalogEvent);
-      window.removeEventListener(MANAGER_AUTH_CHANGE_EVENT, handleAuthEvent);
-      window.removeEventListener(CUSTOMER_AUTH_CHANGE_EVENT, handleCustomerAuthEvent);
-    };
-  }, []);
-
-  // Persist cart
-  useEffect(() => {
-    localStorage.setItem('dury_cart_items_v1', JSON.stringify(cart));
-  }, [cart]);
 
   // Currency handler
   const handleCurrencyChange = (newCurrency: CurrencyMode) => {
@@ -145,32 +277,14 @@ export function App() {
     setStoredCurrency(newCurrency);
   };
 
-  // Manager Access dispatcher & handlers
-  const handleRequestManagerAccess = (target: 'pos' | 'admin') => {
-    setPendingTargetTab(target);
-    setIsPinModalOpen(true);
-  };
-
-  const handlePinSuccess = () => {
-    setIsManagerAuth(true);
-    if (pendingTargetTab) {
-      setActiveTab(pendingTargetTab);
-      setPendingTargetTab(null);
-    }
-  };
-
-  const handleLockManagerSession = () => {
-    setManagerAuthenticated(false);
-    setIsManagerAuth(false);
-    if (activeTab === 'pos' || activeTab === 'admin') {
-      setActiveTab('home');
-    }
+  const handleLockManagerSession = async () => {
+    navigatePath('/',true);
+    await signOut();
   };
 
   // Wishlist handler
   const handleToggleWishlist = (productId: string) => {
-    const updated = toggleWishlistId(productId);
-    setWishlist(updated);
+    setWishlist(ids=>ids.includes(productId)?ids.filter(id=>id!==productId):[...ids,productId]);
   };
 
   // Cart operations
@@ -178,9 +292,12 @@ export function App() {
     const itemKey = `${product.id}_${size}_${color}`;
     const existingIndex = cart.findIndex((i) => i.id === itemKey);
 
+    if ((cart[existingIndex]?.quantity ?? 0)+quantity>available(product,size,color)) {
+      alert('Not enough units for that selection, including the items in your bag.'); return false;
+    }
     if (existingIndex >= 0) {
       const updated = [...cart];
-      updated[existingIndex].quantity += quantity;
+      updated[existingIndex]={...updated[existingIndex],quantity:updated[existingIndex].quantity+quantity};
       setCart(updated);
     } else {
       setCart([
@@ -194,6 +311,7 @@ export function App() {
         },
       ]);
     }
+    return true;
   };
 
   const handleUpdateCartQuantity = (itemKey: string, delta: number) => {
@@ -202,6 +320,7 @@ export function App() {
         .map((i) => {
           if (i.id === itemKey) {
             const next = i.quantity + delta;
+            if (delta>0 && next>available(i.product,i.selectedSize,i.selectedColor)) return i;
             return next > 0 ? { ...i, quantity: next } : null;
           }
           return i;
@@ -229,32 +348,14 @@ export function App() {
       return;
     }
 
-    if ((tab === 'pos' || tab === 'admin') && !isManagerAuth) {
-      handleRequestManagerAccess(tab as 'pos' | 'admin');
-      return;
-    }
-
-    setActiveTab(tab as any);
-    if (category) {
-      setSelectedCategory(category);
-    }
+    if(tab==='home'||tab==='admin'||tab==='pos')setActiveTab(tab);
+    if (tab==='shop') setSelectedCategory(category ?? 'all');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Open policy dialog
-  const handleOpenPolicy = (tab: 'shipping' | 'returns' | 'faq' | 'contact') => {
+  const handleOpenPolicy = (tab: 'shipping' | 'returns' | 'faq' | 'contact' | 'privacy' | 'terms') => {
     setPolicyModal({ isOpen: true, tab });
-  };
-
-  // Admin handlers
-  const handleSaveProduct = (product: Product) => {
-    saveProduct(product);
-    reloadCatalog();
-  };
-
-  const handleDeleteProduct = (id: string) => {
-    deleteProduct(id);
-    reloadCatalog();
   };
 
   // Checkout order success
@@ -264,8 +365,9 @@ export function App() {
   };
 
   // Filtered and Sorted Products for the Shop
+  const categories=Array.from(new Map(products.map(p=>[p.category,p.categoryLabel])))
   const filteredProducts = products.filter((p) => {
-    const matchesCategory = selectedCategory === 'all' || p.category === selectedCategory;
+    const matchesCategory = (!collection||p.collection===collection)&&(selectedCategory==='all'||p.category===selectedCategory);
     const matchesSize = selectedSizeFilter === 'all' || p.sizes.includes(selectedSizeFilter);
     const matchesSearch =
       !shopSearch.trim() ||
@@ -285,7 +387,7 @@ export function App() {
   });
 
   // Featured curated pieces for homepage
-  const featuredProducts = products.slice(0, 8);
+  const featuredProducts = (copy.collection?products.filter(p=>p.collection===copy.collection):[...products].sort((a,b)=>Number(!!b.featured)-Number(!!a.featured))).slice(0,8);
 
   // Wishlist products
   const wishlistProducts = products.filter((p) => wishlist.includes(p.id));
@@ -295,8 +397,25 @@ export function App() {
     ? products.filter((p) => p.id !== selectedProduct.id && p.category === selectedProduct.category).slice(0, 4)
     : [];
 
+  if(activeTab==='admin'||activeTab==='pos'){
+    if(account.loading)return <main role="status">Checking access…</main>
+    if(activeTab==='admin' ? !account.canAdmin : !account.canSell){
+      return <AccountDialog recovery={recovery} account={account} target={activeTab}
+        onClose={()=>navigatePath('/',true)} onNavigate={handleNavigate}/>
+    }
+    if(activeTab==='pos')return <POSTerminal allowReturns={!account.blocked?.includes('returns')} key={account.id} staffId={account.id!} cashier={account.email || 'Staff'}
+      products={products} onBackToStore={()=>handleNavigate('home')}
+      onOpenAdmin={account.canAdmin ? ()=>handleNavigate('admin') : undefined}
+      onCatalogChange={reloadCatalog} onLockSession={handleLockManagerSession}/>
+    return <Suspense fallback={<p>Loading workspace…</p>}><AdminClothingManager blocked={account.blocked??[]} key={account.id+'-'+account.role+'-'+historyVisit} role={account.role!}
+      section={adminSection} navigatePath={navigatePath}
+      canManage={account.canManage} currency={currency} onBackToStore={()=>handleNavigate('home')}
+      onLockSession={handleLockManagerSession} onOpenPos={account.canSell ? ()=>handleNavigate('pos') : undefined}/></Suspense>
+  }
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-ivory)' }}>
+    <Content.Provider value={copy}><div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-ivory)' }}>
+      {storeError && <p role="alert">Cannot refresh products. <button onClick={reloadCatalog}>Retry</button></p>}
       {/* 1. Announcement Bar */}
       <AnnouncementBar
         currency={currency}
@@ -305,7 +424,7 @@ export function App() {
       />
 
       {/* 2. Global Header */}
-      <Header
+      <Header categories={categories}
         activeTab={activeTab}
         onNavigate={handleNavigate}
         cartCount={cart.reduce((acc, i) => acc + i.quantity, 0)}
@@ -315,129 +434,17 @@ export function App() {
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
         totalProductsCount={products.length}
-        isManagerAuth={isManagerAuth}
-        isCustomerAuth={isCustomerAuth}
+        signedIn={!!account.id}
         onOpenLogin={() => setIsAuthModalOpen(true)}
-        onRequestManagerAccess={handleRequestManagerAccess}
-        onLockManagerSession={handleLockManagerSession}
       />
 
       {/* 3. Main View Router */}
       <main style={{ flex: 1 }}>
-        {activeTab === 'pos' ? (
+        {copy.paused&&<p role="status" className="shop-notice">Online orders are temporarily paused.</p>}
+        {section==='product'&&ready&&!selectedProduct&&<p className="shop-notice">This piece is unavailable. <button onClick={()=>navigatePath('/shop')}>Browse all pieces</button></p>}
+        {activeTab==='track'?<Tracking/>:activeTab === 'shop' ? (
           /* ========================================================
-             BOUTIQUE POINT OF SALE (POS) TERMINAL VIEW
-             ======================================================== */
-          !isManagerAuth ? (
-            <div style={{ padding: '80px 20px', textAlign: 'center', maxWidth: '520px', margin: '0 auto' }}>
-              <div
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(180, 154, 112, 0.15)',
-                  border: '1px solid var(--color-champagne)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 1.5rem',
-                  color: 'var(--color-champagne)',
-                }}
-              >
-                <Lock size={28} />
-              </div>
-              <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '2.1rem', marginBottom: '0.75rem', color: 'var(--color-forest)' }}>
-                Boutique POS Terminal Locked
-              </h2>
-              <p style={{ fontSize: '0.92rem', color: 'var(--color-muted-text)', lineHeight: 1.6, marginBottom: '2rem' }}>
-                This showroom checkout register is restricted to authorized staff and managers. Please authenticate to start your shift.
-              </p>
-              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button
-                  onClick={() => setIsAuthModalOpen(true)}
-                  className="btn-primary"
-                  style={{ padding: '0.75rem 1.6rem' }}
-                >
-                  <Lock size={16} />
-                  <span>Staff & Manager Login (Password: Emperor@1)</span>
-                </button>
-                <button
-                  onClick={() => setActiveTab('home')}
-                  className="btn-secondary"
-                  style={{ padding: '0.75rem 1.6rem' }}
-                >
-                  Back to Storefront
-                </button>
-              </div>
-            </div>
-          ) : (
-            <POSTerminal
-              products={products}
-              onBackToStore={() => setActiveTab('home')}
-              onOpenAdmin={() => setActiveTab('admin')}
-              onCatalogChange={reloadCatalog}
-              onLockSession={handleLockManagerSession}
-            />
-          )
-        ) : activeTab === 'admin' ? (
-          /* ========================================================
-             CLOTHING & INVENTORY MANAGER (ADMIN PANEL) VIEW
-             ======================================================== */
-          !isManagerAuth ? (
-            <div style={{ padding: '80px 20px', textAlign: 'center', maxWidth: '520px', margin: '0 auto' }}>
-              <div
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(180, 154, 112, 0.15)',
-                  border: '1px solid var(--color-champagne)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 1.5rem',
-                  color: 'var(--color-champagne)',
-                }}
-              >
-                <Lock size={28} />
-              </div>
-              <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '2.1rem', marginBottom: '0.75rem', color: 'var(--color-forest)' }}>
-                Clothing Manager Restricted
-              </h2>
-              <p style={{ fontSize: '0.92rem', color: 'var(--color-muted-text)', lineHeight: 1.6, marginBottom: '2rem' }}>
-                The clothing inventory management panel is restricted to brand administrators and managers.
-              </p>
-              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button
-                  onClick={() => setIsAuthModalOpen(true)}
-                  className="btn-primary"
-                  style={{ padding: '0.75rem 1.6rem' }}
-                >
-                  <Lock size={16} />
-                  <span>Staff & Manager Login (Password: Emperor@1)</span>
-                </button>
-                <button
-                  onClick={() => setActiveTab('home')}
-                  className="btn-secondary"
-                  style={{ padding: '0.75rem 1.6rem' }}
-                >
-                  Back to Storefront
-                </button>
-              </div>
-            </div>
-          ) : (
-            <AdminClothingManager
-              products={products}
-              currency={currency}
-              onSaveProduct={handleSaveProduct}
-              onDeleteProduct={handleDeleteProduct}
-              onBackToStore={() => setActiveTab('home')}
-              onLockSession={handleLockManagerSession}
-            />
-          )
-        ) : activeTab === 'shop' ? (
-          /* ========================================================
-             SHOP ALL 30 LADIES CLOTHES VIEW
+             SHOP
              ======================================================== */
           <div style={{ padding: 'clamp(32px, 5vw, 64px) 0' }}>
             <div className="container">
@@ -457,14 +464,14 @@ export function App() {
                   }}
                 >
                   <Sparkles size={14} />
-                  <span>The Complete Collection &bull; {products.length} Ladies Outfits</span>
+                  <span>The Complete Collection &bull; {products.length} {products.length===1?'piece':'pieces'}</span>
                 </div>
 
                 <h1 style={{ fontFamily: 'var(--font-heading)', color: 'var(--color-forest)', marginBottom: '0.65rem' }}>
-                  Handcrafted Ladies Clothes
+                  {collection||'Handcrafted Ladies Clothes'}
                 </h1>
                 <p style={{ color: 'var(--color-muted-text)', fontSize: '0.98rem', lineHeight: 1.6 }}>
-                  Explore 30 thoughtfully created ensembles: pure raw silks, airy Swiss lawn kurtas, relaxed linen kaftans, and hand-worked Pashmina shawls.
+                  Explore our handcrafted collection of pure raw silks, airy Swiss lawn kurtas, relaxed linen kaftans, and hand-worked Pashmina shawls.
                 </p>
               </div>
 
@@ -486,7 +493,7 @@ export function App() {
                   <div style={{ flex: '1 1 280px', position: 'relative' }}>
                     <input
                       type="text"
-                      placeholder="Filter 30 ladies clothes by name, fabric, or SKU..."
+                      placeholder="Filter by name, fabric, or SKU..."
                       value={shopSearch}
                       onChange={(e) => setShopSearch(e.target.value)}
                       style={{
@@ -521,7 +528,7 @@ export function App() {
                       </select>
                     </div>
 
-                    {(selectedCategory !== 'all' || selectedSizeFilter !== 'all' || shopSearch) && (
+                    {(collection || selectedCategory !== 'all' || selectedSizeFilter !== 'all' || shopSearch) && (
                       <button
                         onClick={() => {
                           setSelectedCategory('all');
@@ -546,16 +553,15 @@ export function App() {
 
                 {/* Categories and Sizes Pills */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.85rem' }}>
+                  <div className="collection-links">
+                    {[...new Set(products.map(p=>p.collection).filter(Boolean))].map(name=><a key={name} href={appPath('/collection/'+encodeURIComponent(name))}>{name}</a>)}
+                  </div>
                   {/* Category Filter Pills */}
                   <div style={{ display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '2px', alignItems: 'center' }}>
                     <span style={{ fontSize: '0.78rem', color: 'var(--color-muted-text)', marginRight: '4px' }}>Category:</span>
                     {[
                       { id: 'all', label: `All (${products.length})` },
-                      { id: 'pret', label: 'Luxury Pret' },
-                      { id: 'festive', label: 'Festive' },
-                      { id: 'modest', label: 'Modest & Kaftans' },
-                      { id: 'everyday', label: 'Everyday' },
-                      { id: 'shawls', label: 'Artisanal Shawls' },
+                      ...categories.map(([id,label])=>({id,label})),
                     ].map((c) => (
                       <button
                         key={c.id}
@@ -602,7 +608,7 @@ export function App() {
               {/* Active Results Counter */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--color-muted-text)' }}>
                 <span>
-                  Showing <strong>{sortedProducts.length}</strong> of {products.length} ladies clothes
+                  Showing <strong>{sortedProducts.length}</strong> of {products.length}
                 </span>
                 <button
                   onClick={() => setIsSizeGuideOpen(true)}
@@ -671,7 +677,7 @@ export function App() {
             {/* Hero Section */}
             <Hero
               onExploreCollection={() => {
-                setActiveTab('shop');
+                navigatePath(copy.collection?'/collection/'+encodeURIComponent(copy.collection):'/shop');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               onReadStory={() => setIsOurStoryOpen(true)}
@@ -682,9 +688,8 @@ export function App() {
             <CraftsmanshipBar />
 
             {/* Shop by Collection Category Tiles */}
-            <CollectionTiles
+            <CollectionTiles products={products}
               onSelectCategory={(cat) => {
-                setActiveTab('shop');
                 setSelectedCategory(cat);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -708,18 +713,18 @@ export function App() {
                     >
                       Handcrafted Masterpieces
                     </span>
-                    <h2 style={{ margin: 0 }}>Featured Ladies Outfits</h2>
+                    <h2 style={{ margin: 0 }}>{copy.collection||'Featured Ladies Outfits'}</h2>
                   </div>
 
                   <button
                     onClick={() => {
-                      setActiveTab('shop');
+                      navigatePath(copy.collection?'/collection/'+encodeURIComponent(copy.collection):'/shop');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                     className="btn-secondary"
                     style={{ padding: '0.65rem 1.4rem' }}
                   >
-                    <span>View All {products.length} Ladies Clothes</span>
+                    <span>View full collection</span>
                     <ArrowRight size={16} />
                   </button>
                 </div>
@@ -749,7 +754,7 @@ export function App() {
             {/* Brand Story Editorial */}
             <BrandStory
               onExploreCraft={() => {
-                setActiveTab('shop');
+                navigatePath(copy.collection?'/collection/'+encodeURIComponent(copy.collection):'/shop');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               onOpenOurStory={() => setIsOurStoryOpen(true)}
@@ -767,17 +772,15 @@ export function App() {
       </main>
 
       {/* 4. Global Footer */}
-      <Footer
+      <Footer categories={categories}
         onNavigate={handleNavigate}
         onOpenPolicy={handleOpenPolicy}
         onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
-        isManagerAuth={isManagerAuth}
-        onRequestManagerAccess={handleRequestManagerAccess}
       />
 
       {/* 5. Modals and Drawers */}
       {/* Product Detail Modal */}
-      <ProductDetailModal
+      <ProductDetailModal key={selectedProduct?.id}
         product={selectedProduct}
         onClose={() => setSelectedProduct(null)}
         currency={currency}
@@ -790,6 +793,7 @@ export function App() {
       />
 
       {/* Cart Drawer */}
+      {syncError && <p className="sync-error" role="alert">Bag and wishlist could not sync. Check your connection.</p>}
       <CartDrawer
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
@@ -798,20 +802,22 @@ export function App() {
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveFromCart}
         onProceedToCheckout={() => {
+          if(storeError || cart.some(i=>i.quantity>available(i.product,i.selectedSize,i.selectedColor))) {alert('Some items are no longer available in this quantity. Check your bag.');return}
           setIsCartOpen(false);
+          if(copy.paused){window.alert('Online orders are temporarily paused.');return}
           setIsCheckoutOpen(true);
         }}
         onContinueShopping={() => {
           setIsCartOpen(false);
-          setActiveTab('shop');
+          navigatePath(copy.collection?'/collection/'+encodeURIComponent(copy.collection):'/shop');
         }}
       />
 
       {/* Checkout Modal */}
-      <CheckoutModal
+      <CheckoutModal key={String(isCheckoutOpen)+account.id}
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
-        items={cart}
+        userId={account.id} items={cart}
         currency={currency}
         onOrderSuccess={handleOrderSuccess}
       />
@@ -848,35 +854,16 @@ export function App() {
       />
 
       {/* Policy Modal */}
-      <PolicyModal
+      <PolicyModal key={String(policyModal.isOpen)+policyModal.tab}
         isOpen={policyModal.isOpen}
         initialTab={policyModal.tab}
         onClose={() => setPolicyModal({ ...policyModal, isOpen: false })}
       />
 
-      {/* Staff & Manager PIN Modal (Legacy Fallback) */}
-      <ManagerPinModal
-        isOpen={isPinModalOpen}
-        onClose={() => {
-          setIsPinModalOpen(false);
-          setPendingTargetTab(null);
-        }}
-        onSuccess={handlePinSuccess}
-        targetFeatureName={pendingTargetTab === 'pos' ? 'Boutique POS System' : 'Clothing & Inventory Manager'}
-      />
-
-      {/* Unified Authentication Portal Modal (Customer & Admin/Staff with Password Emperor@1) */}
-      <UnifiedAuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        isManagerAuth={isManagerAuth}
-        isCustomerAuth={isCustomerAuth}
-        onNavigateTab={(tab) => {
-          setActiveTab(tab);
-          setIsAuthModalOpen(false);
-        }}
-      />
-    </div>
+      {isAuthModalOpen && <AccountDialog recovery={recovery} account={account} target={null}
+        onClose={() => {setRecovery(false); setIsAuthModalOpen(false)}}
+        onNavigate={tab => {setIsAuthModalOpen(false); handleNavigate(tab)}} />}
+    </div></Content.Provider>
   );
 }
 

@@ -1,3 +1,4 @@
+import {appPath} from '../../lib/paths'
 import React from 'react';
 import type { Product } from '../../types';
 import { Heart, Eye, ShoppingBag } from 'lucide-react';
@@ -49,7 +50,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         onClick={() => onSelectProduct(product)}
       >
         <img
-          src={product.images[0]}
+          src={appPath(product.images[0])}
           alt={product.name}
           loading="lazy"
           style={{

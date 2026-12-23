@@ -1,4 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import {appPath} from '../../lib/paths'
+import {finance,defaultConfig,type Config} from '../../lib/finance'
+import { Register } from './Register'
+import React, { useState, useEffect, useRef } from 'react';
 import type { Product, POSCartItem, POSSale, POSSaleItem } from '../../types';
 import {
   Search,
@@ -18,12 +21,16 @@ import {
   Lock,
 } from 'lucide-react';
 import { POSReceiptModal } from './POSReceiptModal';
-import { getPOSSales, savePOSSale } from '../../lib/storage';
+import { supabase } from '../../lib/account';
+import { option, available, useCheckout } from '../../lib/commerce';
 
 interface POSTerminalProps {
   products: Product[];
   onBackToStore: () => void;
-  onOpenAdmin: () => void;
+  allowReturns:boolean;
+  staffId:string;
+  cashier: string;
+  onOpenAdmin?: () => void;
   onCatalogChange: () => void;
   onLockSession?: () => void;
 }
@@ -31,6 +38,7 @@ interface POSTerminalProps {
 export const POSTerminal: React.FC<POSTerminalProps> = ({
   products,
   onBackToStore,
+  allowReturns,staffId,cashier,
   onOpenAdmin,
   onCatalogChange,
   onLockSession,
@@ -65,9 +73,61 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
   const [customerName, setCustomerName] = useState('Walk-in Client');
   const [customerPhone, setCustomerPhone] = useState('');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [taxPercent, setTaxPercent] = useState<number>(0);
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'Raast / Bank' | 'Split'>('Cash');
+  const configKey='dury_register_config_'+staffId
+  const [config,setConfig]=useState<Config>(()=>JSON.parse(localStorage.getItem(configKey)||'null')??defaultConfig)
+  const [creditCode,setCreditCode]=useState('')
+  useEffect(()=>{
+    let current=true
+    if(navigator.onLine)void finance<Config>('config').then(c=>{
+      if(!current||!c)return
+      setConfig(c)
+      localStorage.setItem(configKey,JSON.stringify(c))
+    }).catch(()=>{})
+    return ()=>{current=false}
+  },[products,configKey])
+  const [manualTax, setTaxPercent] = useState<number>(0);
+  const taxPercent=config.tax??manualTax
+  const [paymentMethod, setPaymentMethod] = useState<POSSale['paymentMethod']>('Cash');
   const [tenderedAmount, setTenderedAmount] = useState<string>('');
+
+  const [cash,setCash]=useState('')
+  const lookupVersion=useRef(0)
+  const [lookup,setLookup]=useState('')
+  const heldKey='dury_held_'+staffId
+  const queue='dury_pending_'+staffId+'_'
+  const [held,setHeld]=useState<Array<{
+    items:POSCartItem[];name:string;phone:string;tax:number;discount:number
+  }>>(()=>JSON.parse(localStorage.getItem(heldKey)||'[]'))
+  useEffect(()=>{localStorage.setItem(heldKey,JSON.stringify(held))},[held,heldKey])
+  function hold(){
+    setHeld([...held,{items:cartItems,name:customerName,phone:customerPhone,tax:taxPercent,discount:discountPercent}])
+    resetTicket()
+  }
+  function resume(index:number){
+    const ticket=held[index]
+    const current=ticket.items.map(i=>{
+      const product=products.find(p=>p.id===i.product.id)
+      if (!product || (option(product,i.selectedSize,i.selectedColor)?.price??product.price)!==i.unitPrice || available(product,i.selectedSize,i.selectedColor)<i.quantity) return null
+      return {...i,product}
+    })
+    if(current.includes(null) && !window.confirm('Price or availability changed. Restore this ticket for review? Remove and re-add affected items before payment.')) return
+    setCartItems(current.map((item,i)=>item ?? ticket.items[i]))
+    lookupVersion.current++
+    setCustomerName(ticket.name);setCustomerPhone(ticket.phone)
+    setDiscountPercent(ticket.discount);setTaxPercent(ticket.tax)
+    setHeld(held.filter((_,i)=>i!==index))
+    setTenderedAmount('');setCash('');setLookup('');setPaymentMethod('Cash')
+  }
+  async function findCustomer(){
+    const request=++lookupVersion.current
+    setLookup('Searching...')
+    const {data,error}=await supabase.rpc('dury_lookup',{number_input:customerPhone})
+    if(request!==lookupVersion.current)return
+    if (error || !data) {setLookup(error?'Lookup unavailable':'No matching customer');return}
+    setCustomerName(data.name)
+    setCustomerPhone(data.phone)
+    setLookup('Customer found')
+  }
 
   // Selected variants for each product in the catalog grid
   const [selectedVariants, setSelectedVariants] = useState<Record<string, { size: string; color: string }>>({});
@@ -75,14 +135,22 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
   // Receipt Modal state
   const [activeReceipt, setActiveReceipt] = useState<POSSale | null>(null);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [historySales, setHistorySales] = useState<POSSale[]>(() => getPOSSales());
+  const [historySales, setHistorySales] = useState<POSSale[]>([]);
+  const {saving,submit}=useCheckout(queue)
+  const [historyError,setHistoryError]=useState(false)
+  async function history(){
+    const {data,error}=await supabase.rpc('dury_receipts')
+    setHistoryError(!!error)
+    setHistorySales(data || [])
+  }
+  useEffect(()=>{const timer=setTimeout(history,0);return ()=>clearTimeout(timer)},[])
 
   // Helper for variant selection
   const getProductVariant = (product: Product) => {
     return (
       selectedVariants[product.id] || {
-        size: product.sizes[0] || 'M',
-        color: product.colors[0]?.name || 'Standard',
+        size: product.options?.[0]?.size || product.sizes[0] || 'M',
+        color: product.options?.[0]?.color || product.colors[0]?.name || 'Standard',
       }
     );
   };
@@ -110,17 +178,20 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
   };
 
   // Add item to active POS bill
-  const handleAddToBill = (product: Product) => {
-    if (product.stock <= 0) return;
+  const handleAddToBill = (product: Product, scanned?:{size:string;color:string}) => {
 
-    const variant = getProductVariant(product);
+
+    const variant = scanned??getProductVariant(product);
+    const price=option(product,variant.size,variant.color)?.price??product.price;
+    const stock=available(product,variant.size,variant.color);
+    if (!stock) return;
     const itemKey = `${product.id}_${variant.size}_${variant.color}`;
 
     const existingIndex = cartItems.findIndex((i) => i.id === itemKey);
     if (existingIndex >= 0) {
       const existing = cartItems[existingIndex];
-      if (existing.quantity >= product.stock) {
-        alert(`Cannot add more than ${product.stock} available units in inventory.`);
+      if (existing.quantity >= stock) {
+        alert(`Cannot add more than ${stock} available units in inventory.`);
         return;
       }
       const updated = [...cartItems];
@@ -135,7 +206,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
           selectedSize: variant.size,
           selectedColor: variant.color,
           quantity: 1,
-          unitPrice: product.price,
+          unitPrice: price,
         },
       ]);
     }
@@ -148,8 +219,10 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
           if (item.id === itemId) {
             const nextQty = item.quantity + delta;
             if (nextQty <= 0) return null;
-            if (nextQty > item.product.stock) {
-              alert(`Only ${item.product.stock} available in stock.`);
+            const current=products.find(p=>p.id===item.product.id);
+            const stock=current ? available(current,item.selectedSize,item.selectedColor) : 0;
+            if (delta>0 && nextQty > stock) {
+              alert(`Only ${stock} available in stock.`);
               return item;
             }
             return { ...item, quantity: nextQty };
@@ -171,7 +244,8 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
   };
 
   const resetTicket = () => {
-    setCartItems([]);
+    lookupVersion.current++
+    setCreditCode('');setCartItems([]);setCash('');setLookup('');
     setCustomerName('Walk-in Client');
     setCustomerPhone('');
     setDiscountPercent(0);
@@ -188,10 +262,12 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
   const grandTotal = taxableAmount + taxAmount;
 
   const tenderedNum = Number(tenderedAmount) || 0;
+  const split=Number(cash)
+  const invalidSplit=paymentMethod==='Split' && (!Number.isInteger(split) || split<=0 || split>=grandTotal)
   const changeAmount = paymentMethod === 'Cash' && tenderedNum > grandTotal ? tenderedNum - grandTotal : 0;
 
   // Checkout and complete sale
-  const handleCheckoutSale = () => {
+  const handleCheckoutSale = async () => {
     if (cartItems.length === 0) {
       alert('Active ticket is empty. Please select garments to bill.');
       return;
@@ -202,10 +278,13 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
       return;
     }
 
+    if(invalidSplit || saving) return
+    if(discountPercent>config.limit)return alert('Reduce the discount to your authorized limit.')
+    if(paymentMethod==='Store credit'&&!creditCode.trim())return alert('Enter the customer payment code.')
     const saleItems: POSSaleItem[] = cartItems.map((item) => ({
       productId: item.product.id,
       productName: item.product.name,
-      sku: item.product.sku,
+      sku: option(item.product,item.selectedSize,item.selectedColor)?.sku??item.product.sku,
       size: item.selectedSize,
       color: item.selectedColor,
       quantity: item.quantity,
@@ -213,13 +292,18 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
       lineTotal: item.unitPrice * item.quantity,
     }));
 
-    const receiptNumber = `DRY-POS-${Math.floor(1000 + Math.random() * 9000)}`;
+    const saved=await submit({channel:'pos',creditCode:paymentMethod==='Store credit'?creditCode.trim():undefined,items:cartItems,method:paymentMethod,total:grandTotal,
+      customer:{fullName:customerName.trim() || 'Walk-in Guest',phone:customerPhone.trim()},
+      discount:discountPercent,tax:taxPercent,tender:tenderedNum,cash:paymentMethod==='Split'?split:undefined})
+    if (!saved) {onCatalogChange();return}
+    const receiptNumber=saved.reference;
 
     const newSale: POSSale = {
-      id: `sale-${Date.now()}`,
+      heading:config.heading,footer:config.footer,paper:config.paper,
+      id: saved.id,
       receiptNumber,
-      timestamp: new Date().toISOString(),
-      cashier: 'Senior Stylist: Fatima',
+      timestamp: saved.createdAt,
+      cashier,
       customerName: customerName.trim() || 'Walk-in Guest',
       customerPhone: customerPhone.trim() || undefined,
       items: saleItems,
@@ -230,14 +314,14 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
       taxAmount,
       grandTotal,
       paymentMethod,
+      cashPortion:paymentMethod==='Split'?split:undefined,
+      cardPortion:paymentMethod==='Split'?grandTotal-split:undefined,
       tenderedAmount: paymentMethod === 'Cash' ? tenderedNum : grandTotal,
       changeAmount: paymentMethod === 'Cash' ? changeAmount : 0,
     };
 
-    savePOSSale(newSale);
-    setHistorySales(getPOSSales());
-    onCatalogChange();
-    setActiveReceipt(newSale);
+    if (!saved.queued) {void history();onCatalogChange()}
+    setActiveReceipt(saved.receipt??newSale);
     resetTicket();
   };
 
@@ -245,7 +329,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
   const filteredProducts = products.filter((p) => {
     const matchesSearch =
       p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.sku.toLowerCase().includes(searchTerm.toLowerCase()) || p.options?.some(v=>v.sku?.toLowerCase().includes(searchTerm.toLowerCase())) ||
       p.categoryLabel.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesCategory = activeCategory === 'all' || p.category === activeCategory;
     return matchesSearch && matchesCategory;
@@ -287,7 +371,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <img
-              src="/images/dury-logo.png"
+              src={appPath('/images/dury-logo.png')}
               alt="DURY"
               style={{
                 height: '34px',
@@ -316,7 +400,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <User size={15} color="var(--color-champagne)" />
-            <span>Senior Stylist: Fatima (Authorized)</span>
+            <span>{cashier} | Demo POS</span>
           </div>
         </div>
 
@@ -345,7 +429,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
           )}
 
           <button
-            onClick={() => setShowHistoryModal(true)}
+            onClick={() => {void history();setShowHistoryModal(true)}}
             style={{
               backgroundColor: 'rgba(255, 255, 255, 0.1)',
               color: 'var(--color-ivory)',
@@ -358,10 +442,10 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
             }}
           >
             <History size={15} />
-            <span>Sales Log ({historySales.length})</span>
+            <span>{historyError?'Retry sales log':'Sales log ('+historySales.length+')'}</span>
           </button>
 
-          <button
+          {onOpenAdmin && <button
             onClick={onOpenAdmin}
             style={{
               backgroundColor: 'var(--color-champagne)',
@@ -377,10 +461,11 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
           >
             <SlidersHorizontal size={14} />
             <span>Clothing Manager</span>
-          </button>
+          </button>}
         </div>
       </nav>
 
+      <Register allowReturns={allowReturns} products={products} queue={queue} synced={()=>{void history();onCatalogChange()}}/>
       {/* Main Split Layout: Left Catalog Grid (60%) | Right Active Ticket Register (40%) */}
       <div
         style={{
@@ -408,7 +493,23 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
               <Search size={17} color="var(--color-forest)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
               <input
                 type="text"
-                placeholder="Scan barcode, enter SKU or garment title (e.g. Zahra, DRY-LP)..."
+                placeholder="Search or enter an exact SKU and press Enter"
+                onKeyDown={e=>{
+                  if(e.key!=='Enter' || e.repeat || saving)return
+                  for(const garment of products){
+                    const match=garment.options?.find(v=>v.sku && v.sku.toLowerCase()===searchTerm.trim().toLowerCase())
+                    if(match){
+                      if(!match.available)return alert('Scanned variant is sold out.')
+                      handleAddToBill(garment,match);setSearchTerm('');return
+                    }
+                  }
+                  const p=products.find(x=>x.sku.toLowerCase()===searchTerm.trim().toLowerCase())
+                  if(!p)return
+                  const v=getProductVariant(p)
+                  if(!available(p,v.size,v.color)) return alert('Choose an available size and color.')
+                  if(p.options && p.options.length>1 && !window.confirm('Add '+p.sku+' / '+v.size+' / '+v.color+'?'))return
+                  handleAddToBill(p);setSearchTerm('')
+                }}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 style={{
@@ -426,12 +527,8 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
             {/* Category Filter Pills */}
             <div style={{ display: 'flex', gap: '0.4rem', overflowX: 'auto', paddingBottom: '2px' }}>
               {[
-                { id: 'all', label: 'All 30 Clothes' },
-                { id: 'pret', label: 'Luxury Pret' },
-                { id: 'festive', label: 'Festive' },
-                { id: 'modest', label: 'Modest / Kaftans' },
-                { id: 'everyday', label: 'Everyday' },
-                { id: 'shawls', label: 'Shawls' },
+                { id: 'all', label: 'All garments' },
+                ...Array.from(new Map(products.map(p=>[p.category,p.categoryLabel])),([id,label])=>({id,label})),
               ].map((cat) => (
                 <button
                   key={cat.id}
@@ -464,7 +561,8 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
             >
               {filteredProducts.map((p) => {
                 const variant = getProductVariant(p);
-                const isOutOfStock = p.stock <= 0;
+                const stock=available(p,variant.size,variant.color);
+                const isOutOfStock = stock <= 0;
 
                 return (
                   <div
@@ -481,13 +579,13 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
                     }}
                   >
                     <div style={{ position: 'relative', width: '100%', aspectRatio: '1/1', borderRadius: '3px', overflow: 'hidden', marginBottom: '0.5rem', backgroundColor: '#EDE6DA' }}>
-                      <img src={p.images[0]} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img src={appPath(option(p,variant.size,variant.color)?.photo??p.images[0])} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       <span
                         style={{
                           position: 'absolute',
                           top: '4px',
                           right: '4px',
-                          backgroundColor: isOutOfStock ? '#b83b3b' : p.stock <= 5 ? '#d97706' : 'var(--color-forest)',
+                          backgroundColor: isOutOfStock ? '#b83b3b' : stock <= 5 ? '#d97706' : 'var(--color-forest)',
                           color: '#fff',
                           fontSize: '0.65rem',
                           fontWeight: 700,
@@ -495,7 +593,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
                           borderRadius: '3px',
                         }}
                       >
-                        {isOutOfStock ? 'Sold Out' : `${p.stock} left`}
+                        {isOutOfStock ? 'Sold Out' : `${stock} left`}
                       </span>
                     </div>
 
@@ -508,7 +606,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
                     </div>
 
                     <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--color-charcoal)', margin: '0.35rem 0' }}>
-                      Rs. {p.price.toLocaleString()}
+                      Rs. {(option(p,variant.size,variant.color)?.price??p.price).toLocaleString()}
                     </div>
 
                     {/* Inline Size Picker */}
@@ -589,7 +687,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
             flexDirection: 'column',
             backgroundColor: '#FFFFFF',
             borderLeft: '1px solid var(--border-subtle)',
-            overflow: 'hidden',
+            overflowY: 'auto',
           }}
         >
           {/* Customer & Ticket Header */}
@@ -617,13 +715,24 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
               )}
             </div>
 
+            <div className="register-tools">
+              <button disabled={!cartItems.length || saving} onClick={hold}>Hold ticket</button>
+              <select aria-label="Resume ticket" disabled={!!cartItems.length || saving || !held.length} value=""
+                onChange={e=>resume(Number(e.target.value))}>
+                <option value="" disabled>Resume ({held.length})</option>
+                {held.map((t,i)=><option key={i} value={i}>#{i+1} {t.name} / {t.items.length} lines</option>)}
+              </select>
+              <button disabled={saving || !customerPhone.trim()} onClick={findCustomer}>Find by phone</button>
+              {lookup && <small role="status">{lookup}</small>}
+              {!!held.length && <small>Saved for this account on this device. Stock is not reserved.</small>}
+            </div>
             {/* Customer Inputs */}
             <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '0.5rem' }}>
               <input
                 type="text"
                 placeholder="Client Name (Walk-in)"
                 value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
+                onChange={(e) => {lookupVersion.current++;setLookup('');setCustomerName(e.target.value)}}
                 style={{
                   padding: '0.4rem 0.65rem',
                   fontSize: '0.8rem',
@@ -636,7 +745,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
                 type="tel"
                 placeholder="Phone (0300...)"
                 value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
+                onChange={(e) => {lookupVersion.current++;setCustomerPhone(e.target.value);setLookup('')}}
                 style={{
                   padding: '0.4rem 0.65rem',
                   fontSize: '0.8rem',
@@ -649,7 +758,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
           </div>
 
           {/* Ticket Items List */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem 1.25rem' }}>
+          <div style={{ flex: 1, minHeight: 130, overflowY: 'auto', padding: '0.85rem 1.25rem' }}>
             {cartItems.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--color-muted-text)' }}>
                 <ShoppingBag size={36} color="var(--color-forest)" style={{ opacity: 0.35, margin: '0 auto 0.75rem auto' }} />
@@ -671,7 +780,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
                       backgroundColor: '#FDFBF7',
                     }}
                   >
-                    <img src={item.product.images[0]} alt="" style={{ width: '40px', height: '50px', objectFit: 'cover', borderRadius: '2px' }} />
+                    <img src={appPath(item.product.images[0])} alt="" style={{ width: '40px', height: '50px', objectFit: 'cover', borderRadius: '2px' }} />
 
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--color-forest)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -713,7 +822,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
               {/* Discount pills */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem' }}>
                 <span style={{ fontWeight: 600, color: 'var(--color-muted-text)' }}>Discount:</span>
-                {[0, 5, 10, 15].map((d) => (
+                {[0, 5, 10, 15].filter(d=>d<=config.limit).map((d) => (
                   <button
                     key={d}
                     onClick={() => setDiscountPercent(d)}
@@ -734,7 +843,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
               {/* Tax toggle */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem' }}>
                 <span style={{ fontWeight: 600, color: 'var(--color-muted-text)' }}>Sales Tax:</span>
-                {[0, 5, 16].map((t) => (
+                {(config.tax===null?[0,5,16]:[config.tax]).map((t) => (
                   <button
                     key={t}
                     onClick={() => setTaxPercent(t)}
@@ -791,16 +900,17 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
 
           {/* Payment Method Selector & Cash Tendered */}
           <div style={{ padding: '0.85rem 1.25rem', backgroundColor: '#EDE6DA', borderTop: '1px solid var(--border-subtle)' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem', marginBottom: '0.65rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(66px,1fr))', gap: '0.35rem', marginBottom: '0.65rem' }}>
               {[
                 { id: 'Cash', icon: <Banknote size={15} /> },
                 { id: 'Card', icon: <CreditCard size={15} /> },
                 { id: 'Raast / Bank', icon: <Building2 size={15} /> },
                 { id: 'Split', icon: <Store size={15} /> },
+                { id: 'Store credit',icon:<CreditCard size={15}/> },
               ].map((pm) => (
                 <button
                   key={pm.id}
-                  onClick={() => setPaymentMethod(pm.id as any)}
+                  onClick={() => {setCreditCode('');setPaymentMethod(pm.id as POSSale['paymentMethod'])}}
                   style={{
                     padding: '0.45rem 0.2rem',
                     borderRadius: '4px',
@@ -821,6 +931,14 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
               ))}
             </div>
 
+            {paymentMethod==='Store credit'&&<div className="register-tools">
+              <label>Customer payment code <input value={creditCode} autoComplete="off" maxLength={12} onChange={e=>setCreditCode(e.target.value)}/></label>
+              <small>Online only · Generate a code for the full amount from the customer account.</small>
+            </div>}
+            {paymentMethod==='Split' && <div className="register-tools">
+              <label>Cash (Rs.) <input type="number" min="1" max={grandTotal-1} value={cash} onChange={e=>setCash(e.target.value)}/></label>
+              <span>{invalidSplit?'Enter a partial cash amount':'Card Rs. '+(grandTotal-split).toLocaleString()}</span>
+            </div>}
             {/* If Cash: show fast note buttons and change calculator */}
             {paymentMethod === 'Cash' && (
               <div style={{ backgroundColor: '#FFF', padding: '0.65rem', borderRadius: '4px', border: '1px solid var(--border-subtle)', marginBottom: '0.75rem' }}>
@@ -888,7 +1006,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
             {/* Charge and Complete CTA */}
             <button
               onClick={handleCheckoutSale}
-              disabled={cartItems.length === 0}
+              disabled={saving || invalidSplit || cartItems.length === 0}
               className="btn-primary"
               style={{
                 width: '100%',
@@ -936,7 +1054,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
             <div style={{ padding: '1.25rem', backgroundColor: 'var(--color-forest)', color: 'var(--color-ivory)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}>
                 <History size={18} />
-                <span>POS Sales History & Shift Summary</span>
+                <span>Original POS receipts before returns</span>
               </div>
               <button onClick={() => setShowHistoryModal(false)} style={{ color: 'var(--color-ivory)' }}>
                 ✕
@@ -946,7 +1064,7 @@ export const POSTerminal: React.FC<POSTerminalProps> = ({
             <div style={{ overflowY: 'auto', padding: '1.25rem' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
                 <div style={{ backgroundColor: '#F5F0E8', padding: '1rem', borderRadius: '4px' }}>
-                  <div style={{ fontSize: '0.75rem', color: '#666', textTransform: 'uppercase' }}>Total POS Sales</div>
+                  <div style={{ fontSize: '0.75rem', color: '#666', textTransform: 'uppercase' }}>POS receipts</div>
                   <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--color-forest)' }}>{historySales.length}</div>
                 </div>
                 <div style={{ backgroundColor: '#F5F0E8', padding: '1rem', borderRadius: '4px' }}>

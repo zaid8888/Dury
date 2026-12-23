@@ -1,3 +1,5 @@
+import {appPath} from '../../lib/paths'
+import {useContent} from '../../lib/site'
 import React, { useState, useEffect } from 'react';
 import {
   ShoppingBag,
@@ -5,15 +7,13 @@ import {
   Search,
   Menu,
   X,
-  Store,
-  SlidersHorizontal,
   Sparkles,
-  ShieldCheck,
   User,
 } from 'lucide-react';
 import type { ProductCategory } from '../../types';
 
 interface HeaderProps {
+  categories:[string,string][];
   activeTab: string;
   onNavigate: (tab: string, category?: ProductCategory) => void;
   cartCount: number;
@@ -23,15 +23,12 @@ interface HeaderProps {
   onOpenSearch: () => void;
   onOpenSizeGuide?: () => void;
   totalProductsCount: number;
-  isManagerAuth: boolean;
-  isCustomerAuth?: boolean;
+  signedIn?: boolean;
   onOpenLogin: () => void;
-  onRequestManagerAccess?: (target: 'pos' | 'admin') => void;
-  onLockManagerSession?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  activeTab,
+  categories,activeTab,
   onNavigate,
   cartCount,
   wishlistCount,
@@ -39,10 +36,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenWishlist,
   onOpenSearch,
   totalProductsCount,
-  isManagerAuth,
-  isCustomerAuth = false,
+  signedIn = false,
   onOpenLogin,
-  onLockManagerSession,
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -56,6 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const copy=useContent()
   const handleNavClick = (tab: string, category?: ProductCategory) => {
     onNavigate(tab, category);
     setMobileMenuOpen(false);
@@ -77,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
       }}
     >
       <div
-        className="container"
+        className="container store-header"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -119,7 +115,7 @@ export const Header: React.FC<HeaderProps> = ({
                 transition: 'color var(--transition-fast), border-color var(--transition-fast)',
               }}
             >
-              Home
+              {copy.home||'Home'}
             </button>
 
             <button
@@ -137,7 +133,7 @@ export const Header: React.FC<HeaderProps> = ({
                 transition: 'color var(--transition-fast), border-color var(--transition-fast)',
               }}
             >
-              <span>Ladies Outfits</span>
+              <span>{copy.shop||'Ladies Outfits'}</span>
               <span
                 style={{
                   fontSize: '0.72rem',
@@ -172,7 +168,7 @@ export const Header: React.FC<HeaderProps> = ({
                   transition: 'color var(--transition-fast)',
                 }}
               >
-                <span>Collections</span>
+                <span>{copy.collections||'Collections'}</span>
                 <span style={{ fontSize: '0.68rem', opacity: 0.7 }}>&#9662;</span>
               </button>
 
@@ -191,71 +187,8 @@ export const Header: React.FC<HeaderProps> = ({
                     zIndex: 200,
                   }}
                 >
-                  <button
-                    onClick={() => handleNavClick('shop', 'pret')}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '0.55rem 1.25rem',
-                      fontSize: '0.86rem',
-                      color: 'var(--color-charcoal)',
-                    }}
-                  >
-                    Luxury Pret
-                  </button>
-                  <button
-                    onClick={() => handleNavClick('shop', 'festive')}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '0.55rem 1.25rem',
-                      fontSize: '0.86rem',
-                      color: 'var(--color-charcoal)',
-                    }}
-                  >
-                    Festive Occasions
-                  </button>
-                  <button
-                    onClick={() => handleNavClick('shop', 'modest')}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '0.55rem 1.25rem',
-                      fontSize: '0.86rem',
-                      color: 'var(--color-charcoal)',
-                    }}
-                  >
-                    Modest & Kaftans
-                  </button>
-                  <button
-                    onClick={() => handleNavClick('shop', 'everyday')}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '0.55rem 1.25rem',
-                      fontSize: '0.86rem',
-                      color: 'var(--color-charcoal)',
-                    }}
-                  >
-                    Everyday Essentials
-                  </button>
-                  <button
-                    onClick={() => handleNavClick('shop', 'shawls')}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '0.55rem 1.25rem',
-                      fontSize: '0.86rem',
-                      color: 'var(--color-charcoal)',
-                    }}
-                  >
-                    Artisanal Shawls & Dupattas
-                  </button>
+                  {categories.map(([id,label])=><button key={id} onClick={()=>handleNavClick('shop',id)}
+                    style={{display:'block',width:'100%',textAlign:'left',padding:'0.55rem 1.25rem',fontSize:'0.86rem'}}>{label}</button>)}
                 </div>
               )}
             </div>
@@ -272,7 +205,7 @@ export const Header: React.FC<HeaderProps> = ({
                 transition: 'color var(--transition-fast), border-color var(--transition-fast)',
               }}
             >
-              Our Story
+              {copy.story||'Our Story'}
             </button>
 
             <button
@@ -287,7 +220,7 @@ export const Header: React.FC<HeaderProps> = ({
                 transition: 'color var(--transition-fast), border-color var(--transition-fast)',
               }}
             >
-              Journal
+              {copy.journal||'Journal'}
             </button>
           </nav>
         </div>
@@ -304,7 +237,7 @@ export const Header: React.FC<HeaderProps> = ({
               aria-label="DURY Home"
             >
               <img
-                src="/images/dury-logo.png"
+                src={appPath('/images/dury-logo.png')}
                 alt="DURY handmade clothing brand logo"
                 className="header-logo-img"
               />
@@ -313,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Right: Refined Utilities & Single Top-Right Login Button */}
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.75rem' }}>
+        <div className="store-actions" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.75rem' }}>
           {/* Search trigger */}
           <button
             onClick={onOpenSearch}
@@ -389,12 +322,12 @@ export const Header: React.FC<HeaderProps> = ({
             title="Shopping Bag"
           >
             <ShoppingBag size={17} />
-            <span style={{ fontSize: '0.8rem' }}>{cartCount}</span>
+            <span style={{ fontSize: '0.8rem' }}>{cartCount>99?'99+':cartCount}</span>
           </button>
 
           <span style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-subtle)', margin: '0 0.15rem' }} />
 
-          {/* Dedicated Top-Right Login / Account Button (Customer & Staff Portals) */}
+          {/* Account */}
           <button
             onClick={onOpenLogin}
             style={{
@@ -405,34 +338,19 @@ export const Header: React.FC<HeaderProps> = ({
               fontSize: '0.82rem',
               fontWeight: 500,
               color: 'var(--color-forest)',
-              backgroundColor: isManagerAuth
-                ? 'rgba(38, 61, 50, 0.08)'
-                : isCustomerAuth
+              backgroundColor: signedIn
                 ? 'rgba(180, 154, 112, 0.12)'
                 : 'rgba(38, 61, 50, 0.05)',
-              border: isManagerAuth
-                ? '1px solid var(--border-forest)'
-                : isCustomerAuth
+              border: signedIn
                 ? '1px solid var(--border-champagne)'
                 : '1px solid rgba(38, 61, 50, 0.18)',
               borderRadius: 'var(--button-radius)',
               cursor: 'pointer',
               transition: 'all var(--transition-fast)',
             }}
-            title={
-              isManagerAuth
-                ? "Staff Session Active (Click to open POS or Manager)"
-                : isCustomerAuth
-                ? "Client Account Active (Click to view profile)"
-                : "Sign In (Customer & Staff Portals)"
-            }
+            title={signedIn ? 'Your account' : 'Sign In'}
           >
-            {isManagerAuth ? (
-              <>
-                <ShieldCheck size={15} color="var(--color-champagne)" />
-                <span style={{ fontWeight: 600 }}>Staff</span>
-              </>
-            ) : isCustomerAuth ? (
+            {signedIn ? (
               <>
                 <User size={15} color="var(--color-champagne)" />
                 <span style={{ fontWeight: 600 }}>Account</span>
@@ -471,7 +389,7 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
               <img
-                src="/images/dury-logo.png"
+                src={appPath('/images/dury-logo.png')}
                 alt="DURY logo"
                 style={{ height: '44px', width: 'auto', objectFit: 'contain' }}
               />
@@ -489,67 +407,34 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => handleNavClick('home')}
                 style={{ textAlign: 'left', fontWeight: activeTab === 'home' ? 700 : 400, color: 'var(--color-forest)' }}
               >
-                Home
+                {copy.home||'Home'}
               </button>
               <button
                 onClick={() => handleNavClick('shop')}
                 style={{ textAlign: 'left', fontWeight: activeTab === 'shop' ? 700 : 400, color: 'var(--color-forest)' }}
               >
-                All 30 Ladies Clothes
+                {copy.shop||'Shop all'}
               </button>
 
               <div style={{ paddingLeft: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.92rem', color: 'var(--color-muted-text)' }}>
-                <button onClick={() => handleNavClick('shop', 'pret')} style={{ textAlign: 'left' }}>• Luxury Pret</button>
-                <button onClick={() => handleNavClick('shop', 'festive')} style={{ textAlign: 'left' }}>• Festive Occasions</button>
-                <button onClick={() => handleNavClick('shop', 'modest')} style={{ textAlign: 'left' }}>• Modest & Kaftans</button>
-                <button onClick={() => handleNavClick('shop', 'everyday')} style={{ textAlign: 'left' }}>• Everyday Essentials</button>
-                <button onClick={() => handleNavClick('shop', 'shawls')} style={{ textAlign: 'left' }}>• Artisanal Shawls</button>
+                {categories.map(([id,label])=><button key={id} onClick={()=>handleNavClick('shop',id)} style={{textAlign:'left'}}>{label}</button>)}
               </div>
 
               <button
                 onClick={() => handleNavClick('story')}
                 style={{ textAlign: 'left', fontWeight: 400, color: 'var(--color-forest)' }}
               >
-                Our Story
+                {copy.story||'Our Story'}
               </button>
               <button
                 onClick={() => handleNavClick('journal')}
                 style={{ textAlign: 'left', fontWeight: 400, color: 'var(--color-forest)' }}
               >
-                Journal & Chronicles
+                {copy.journal||'Journal & Chronicles'}
               </button>
             </div>
 
             <div style={{ marginTop: 'auto', paddingTop: '2rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {isManagerAuth && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '0.5rem 0.75rem',
-                    backgroundColor: 'rgba(38, 61, 50, 0.08)',
-                    borderRadius: '4px',
-                    fontSize: '0.78rem',
-                    color: 'var(--color-forest)',
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600 }}>
-                    <ShieldCheck size={14} color="var(--color-champagne)" />
-                    Manager Session Active
-                  </span>
-                  <button
-                    onClick={() => {
-                      onLockManagerSession?.();
-                      setMobileMenuOpen(false);
-                    }}
-                    style={{ color: '#a13b3b', textDecoration: 'underline', fontSize: '0.75rem' }}
-                  >
-                    Lock Session
-                  </button>
-                </div>
-              )}
 
               <button
                 onClick={() => {
@@ -560,35 +445,9 @@ export const Header: React.FC<HeaderProps> = ({
                 style={{ width: '100%', justifyContent: 'center' }}
               >
                 <User size={17} />
-                <span>{isManagerAuth ? 'Staff & Manager Portal' : isCustomerAuth ? 'Client Account & Profile' : 'Sign In (Customer & Staff)'}</span>
+                <span>{signedIn ? 'Account' : 'Sign In'}</span>
               </button>
 
-              {isManagerAuth && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleNavClick('pos');
-                    }}
-                    className="btn-secondary"
-                    style={{ fontSize: '0.78rem', padding: '0.55rem', justifyContent: 'center' }}
-                  >
-                    <Store size={15} />
-                    <span>POS Register</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleNavClick('admin');
-                    }}
-                    className="btn-secondary"
-                    style={{ fontSize: '0.78rem', padding: '0.55rem', justifyContent: 'center' }}
-                  >
-                    <SlidersHorizontal size={15} />
-                    <span>Manager</span>
-                  </button>
-                </div>
-              )}
 
               <div style={{ marginTop: '1rem', fontSize: '0.78rem', color: 'var(--color-muted-text)', textAlign: 'center' }}>
                 <Sparkles size={12} style={{ display: 'inline', marginRight: '4px' }} />
@@ -601,10 +460,45 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Responsive media helper CSS */}
       <style>{`
-        @media (max-width: 900px) {
+        @media (max-width: 1100px) {
           .desktop-nav { display: none !important; }
-          .mobile-menu-btn { display: block !important; }
+          .mobile-menu-btn {
+            display: grid !important;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+          }
+        }
+        @media (max-width: 900px) {
           .hide-on-mobile { display: none !important; }
+        }
+        @media (max-width: 600px) {
+          .container.store-header {
+            display: grid !important;
+            grid-template-columns: 44px 52px 1fr;
+            gap: 0 !important;
+            --page-gutter: clamp(8px, 3vw, 16px);
+            height: 72px !important;
+          }
+          .store-header .header-logo-img { width: 52px; height: 52px; }
+          .store-actions { gap: 4px !important; }
+          .store-actions > span { display: none; }
+          .store-actions > button {
+            justify-content: center;
+            min-width: 44px;
+            min-height: 44px;
+            flex-shrink: 0;
+            transition-property: color, background-color !important;
+            padding: 0 6px !important;
+            gap: 4px !important;
+          }
+          .store-actions > button:last-child { margin-left: 4px; }
+        }
+        @media (max-width: 374px) {
+          .container.store-header { grid-template-columns: 44px 44px 1fr; --page-gutter: 6px; }
+          .store-header .header-logo-img { width: 44px; height: 44px; }
+          .store-actions { gap: 2px !important; }
+          .store-actions > button:last-child svg { display: none; }
         }
       `}</style>
     </header>

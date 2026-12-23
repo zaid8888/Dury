@@ -1,3 +1,4 @@
+import {appPath} from '../../lib/paths'
 import React from 'react';
 import type { Product } from '../../types';
 import { X, Heart, Trash2 } from 'lucide-react';
@@ -83,7 +84,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                   }}
                 >
                   <img
-                    src={p.images[0]}
+                    src={appPath(p.images[0])}
                     alt={p.name}
                     style={{ width: '64px', height: '85px', objectFit: 'cover', borderRadius: '3px', cursor: 'pointer' }}
                     onClick={() => {
@@ -103,7 +104,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                       >
                         {p.name}
                       </h4>
-                      <button onClick={() => onRemoveWishlist(p.id)} style={{ color: 'var(--color-muted-text)', padding: '2px' }}>
+                      <button aria-label="Remove saved item" onClick={() => onRemoveWishlist(p.id)} style={{ color: 'var(--color-muted-text)', padding: '2px' }}>
                         <Trash2 size={15} />
                       </button>
                     </div>

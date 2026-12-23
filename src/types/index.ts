@@ -1,4 +1,4 @@
-export type ProductCategory = 'pret' | 'festive' | 'modest' | 'everyday' | 'shawls';
+export type ProductCategory = string;
 
 export interface ProductColor {
   name: string;
@@ -6,6 +6,7 @@ export interface ProductColor {
 }
 
 export interface Product {
+  options?: {id:string; size:string; color:string; available:number; price?:number; sku?:string; photo?:string}[];
   id: string;
   sku: string;
   name: string;
@@ -57,6 +58,7 @@ export interface POSSaleItem {
 }
 
 export interface POSSale {
+  heading?:string;footer?:string;paper?:number;
   id: string;
   receiptNumber: string;
   timestamp: string;
@@ -70,7 +72,9 @@ export interface POSSale {
   taxPercent: number;
   taxAmount: number;
   grandTotal: number;
-  paymentMethod: 'Cash' | 'Card' | 'Raast / Bank' | 'Split';
+  paymentMethod: 'Cash' | 'Card' | 'Raast / Bank' | 'Split' | 'Store credit';
+  cashPortion?: number;
+  cardPortion?: number;
   tenderedAmount?: number;
   changeAmount?: number;
   notes?: string;
@@ -88,6 +92,7 @@ export interface WebOrderCustomer {
 }
 
 export interface WebOrder {
+  tracking?:string;
   id: string;
   orderNumber: string;
   createdAt: string;

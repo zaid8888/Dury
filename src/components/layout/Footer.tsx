@@ -1,29 +1,32 @@
+import {appPath} from '../../lib/paths'
+import {marketing} from '../../lib/marketing'
 import React, { useState } from 'react';
 import type { ProductCategory } from '../../types';
-import { ArrowUpRight, CheckCircle2, Lock } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 
 interface FooterProps {
+  categories:[string,string][];
   onNavigate: (tab: string, category?: ProductCategory) => void;
-  onOpenPolicy: (type: 'shipping' | 'returns' | 'faq' | 'contact') => void;
+  onOpenPolicy: (type: 'shipping' | 'returns' | 'faq' | 'contact' | 'privacy' | 'terms') => void;
   onOpenSizeGuide: () => void;
-  isManagerAuth?: boolean;
-  onRequestManagerAccess?: (target: 'pos' | 'admin') => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
-  onNavigate,
+  categories,onNavigate,
   onOpenPolicy,
   onOpenSizeGuide,
-  isManagerAuth = false,
-  onRequestManagerAccess,
 }) => {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSuccess, setNewsletterSuccess] = useState(false);
   const [currentYear] = useState(() => new Date().getFullYear());
 
-  const handleNewsletterSubmit = (e: React.FormEvent) => {
+  const [problem,setProblem]=useState('')
+  const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setNewsletterSuccess(false)
     if (!newsletterEmail || !newsletterEmail.includes('@')) return;
+    setProblem('')
+    try{await marketing('subscribe',{email:newsletterEmail})}catch(error){setProblem((error as Error).message);return}
     setNewsletterSuccess(true);
     setTimeout(() => {
       setNewsletterEmail('');
@@ -54,7 +57,7 @@ export const Footer: React.FC<FooterProps> = ({
           <div style={{ maxWidth: '340px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
               <img
-                src="/images/dury-logo.png"
+                src={appPath('/images/dury-logo.png')}
                 alt="DURY"
                 style={{
                   height: '46px',
@@ -99,49 +102,11 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => onNavigate('shop')}
                   style={{ color: 'rgba(245, 240, 232, 0.75)', textAlign: 'left' }}
                 >
-                  All 30 Ladies Clothes
+                  Shop all
                 </button>
               </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('shop', 'pret')}
-                  style={{ color: 'rgba(245, 240, 232, 0.75)', textAlign: 'left' }}
-                >
-                  Luxury Pret & Raw Silk
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('shop', 'festive')}
-                  style={{ color: 'rgba(245, 240, 232, 0.75)', textAlign: 'left' }}
-                >
-                  Festive & Kalidars
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('shop', 'modest')}
-                  style={{ color: 'rgba(245, 240, 232, 0.75)', textAlign: 'left' }}
-                >
-                  Modest Kaftans & Abayas
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('shop', 'everyday')}
-                  style={{ color: 'rgba(245, 240, 232, 0.75)', textAlign: 'left' }}
-                >
-                  Everyday Cotton Co-ords
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('shop', 'shawls')}
-                  style={{ color: 'rgba(245, 240, 232, 0.75)', textAlign: 'left' }}
-                >
-                  Pashmina & Organza Shawls
-                </button>
-              </li>
+              {categories.map(([id,label])=><li key={id}><button onClick={()=>onNavigate('shop',id)}
+                style={{color:'rgba(245, 240, 232, 0.75)',textAlign:'left'}}>{label}</button></li>)}
             </ul>
           </div>
 
@@ -160,6 +125,7 @@ export const Footer: React.FC<FooterProps> = ({
               Client Care & Atelier
             </h4>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.88rem' }}>
+              <li><a href={appPath('/track')} style={{color:"inherit"}}>Track your order</a></li>
               <li>
                 <button
                   onClick={onOpenSizeGuide}
@@ -198,30 +164,6 @@ export const Footer: React.FC<FooterProps> = ({
                   style={{ color: 'rgba(245, 240, 232, 0.75)', textAlign: 'left' }}
                 >
                   Contact Atelier Team
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => {
-                    if (isManagerAuth) {
-                      onNavigate('pos');
-                    } else if (onRequestManagerAccess) {
-                      onRequestManagerAccess('pos');
-                    } else {
-                      onNavigate('pos');
-                    }
-                  }}
-                  style={{
-                    color: 'var(--color-champagne)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    fontWeight: 600,
-                  }}
-                  title={isManagerAuth ? "Open Boutique POS" : "Staff Only (PIN Protected)"}
-                >
-                  <span>Boutique POS System</span>
-                  {isManagerAuth ? <ArrowUpRight size={14} /> : <Lock size={12} style={{ opacity: 0.8 }} />}
                 </button>
               </li>
             </ul>
@@ -296,9 +238,10 @@ export const Footer: React.FC<FooterProps> = ({
                   }}
                 >
                   <CheckCircle2 size={14} />
-                  <span>Thank you for joining our atelier circle (Demo subscription recorded).</span>
+                  <span>Request saved. Sign in with this address and select “Join the newsletter” in Rewards to confirm.</span>
                 </div>
               )}
+              {problem&&<small role="alert">{problem}</small>}
             </form>
           </div>
         </div>
@@ -323,37 +266,16 @@ export const Footer: React.FC<FooterProps> = ({
 
           <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap' }}>
             <button
-              onClick={() => onOpenPolicy('returns')}
+              onClick={() => onOpenPolicy('privacy')}
               style={{ color: 'inherit' }}
             >
               Privacy & Data Policy
             </button>
             <button
-              onClick={() => onOpenPolicy('shipping')}
+              onClick={() => onOpenPolicy('terms')}
               style={{ color: 'inherit' }}
             >
               Terms of Service
-            </button>
-            <button
-              onClick={() => {
-                if (isManagerAuth) {
-                  onNavigate('admin');
-                } else if (onRequestManagerAccess) {
-                  onRequestManagerAccess('admin');
-                } else {
-                  onNavigate('admin');
-                }
-              }}
-              style={{
-                color: 'var(--color-champagne)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-              }}
-              title={isManagerAuth ? "Open Clothing Manager" : "Manager Only (PIN Protected)"}
-            >
-              <span>Admin Clothing Manager</span>
-              {!isManagerAuth && <Lock size={11} style={{ opacity: 0.8 }} />}
             </button>
           </div>
         </div>

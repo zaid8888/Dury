@@ -1,3 +1,5 @@
+import {appPath} from '../../lib/paths'
+import { available } from '../../lib/commerce';
 import React from 'react';
 import type { CartItem } from '../../types';
 import { X, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
@@ -111,7 +113,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               }}
               className="btn-primary"
             >
-              Explore 30 Ladies Clothes
+              Explore the collection
             </button>
           </div>
         ) : (
@@ -130,7 +132,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     }}
                   >
                     <img
-                      src={item.product.images[0]}
+                      src={appPath(item.product.images[0])}
                       alt={item.product.name}
                       style={{
                         width: '74px',
@@ -179,14 +181,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           }}
                         >
                           <button
-                            onClick={() => onUpdateQuantity(item.id, -1)}
+                            aria-label="Decrease quantity" onClick={() => onUpdateQuantity(item.id, -1)}
                             style={{ padding: '0.25rem 0.55rem', fontWeight: 600 }}
                           >
                             -
                           </button>
                           <span style={{ padding: '0 0.5rem', fontWeight: 600 }}>{item.quantity}</span>
+                          {item.quantity>available(item.product,item.selectedSize,item.selectedColor) && <small role="alert">Only {available(item.product,item.selectedSize,item.selectedColor)} available</small>}
                           <button
-                            onClick={() => onUpdateQuantity(item.id, 1)}
+                            disabled={item.quantity>=available(item.product,item.selectedSize,item.selectedColor)} aria-label="Increase quantity" onClick={() => onUpdateQuantity(item.id, 1)}
                             style={{ padding: '0.25rem 0.55rem', fontWeight: 600 }}
                           >
                             +
@@ -219,7 +222,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
 
               <p style={{ fontSize: '0.76rem', color: 'var(--color-muted-text)', marginBottom: '1.25rem', lineHeight: 1.4 }}>
-                Taxes and delivery will be confirmed at checkout. Free domestic shipping across Pakistan on orders over Rs. 20,000.
+                Taxes and delivery will be confirmed at checkout. Free standard shipping in Pakistan from Rs. 20,000.
               </p>
 
               <button

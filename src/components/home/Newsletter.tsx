@@ -1,3 +1,4 @@
+import {marketing} from '../../lib/marketing'
 import React, { useState } from 'react';
 import { Mail, CheckCircle2, ShieldCheck } from 'lucide-react';
 
@@ -5,9 +6,12 @@ export const Newsletter: React.FC = () => {
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [problem,setProblem]=useState('')
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !email.includes('@')) return;
+    setProblem('')
+    try{await marketing('subscribe',{email:email})}catch(error){setProblem((error as Error).message);return}
     setSubmitted(true);
   };
 
@@ -87,7 +91,7 @@ export const Newsletter: React.FC = () => {
             >
               <CheckCircle2 size={18} color="var(--color-forest)" />
               <span>
-                Thank you. Your email (<strong>{email}</strong>) has been recorded for atelier invitations (Storefront Demo).
+                Request saved. Sign in with this address and select “Join the newsletter” in Rewards to confirm.
               </span>
             </div>
           ) : (
@@ -112,6 +116,7 @@ export const Newsletter: React.FC = () => {
               <button type="submit" className="btn-primary" style={{ padding: '0.75rem 1.75rem', fontSize: '0.85rem' }}>
                 Join Circle
               </button>
+              {problem&&<small role="alert">{problem}</small>}
             </form>
           )}
 

@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+export async function testSite(db,scalar){
+  const site=async(op,args={})=>(await db.query('select public.dury_site($1,$2) result',[op,JSON.stringify(args)])).rows[0].result
+  const stats=()=>scalar("select public.dury_insights(current_date-30,current_date+1)")
+  const doc={banner:'Private draft',stories:[{title:'A',body:'B'}]}
+  await site('save',{doc,revision:0})
+  assert.equal((await site('live')).banner,undefined)
+  await assert.rejects(site('publish',{doc,revision:0}),/changed/)
+  await assert.rejects(site('save',{doc:{image:'javascript:void(0)'},revision:1}),/Check/)
+  await site('publish',{doc,revision:1})
+  assert.equal((await site('live')).banner,doc.banner)
+  await site('restore',{revision:2})
+  assert.equal((await site('live')).banner,undefined)
+  await site('settings',{revision:3,paused:true,limit:2})
+  assert.ok((await site('live')).paused)
+  const option=(await scalar('select public.dury_store()')).find(p=>p.sku==='PHASE2').options.find(v=>v.price===1000)
+  const order={channel:'web',customer:{fullName:'Buyer',phone:'01234',address:'Test'},items:[{id:option.id,price:1000,quantity:1}],shipping:'standard',total:1250,method:'cod'}
+  const checkout=()=>db.query('select public.dury_checkout($1,$2)',[crypto.randomUUID(),JSON.stringify(order)])
+  await assert.rejects(checkout(),/paused/)
+  await site('settings',{revision:4,paused:false,limit:1})
+  await assert.rejects(checkout(),/pending orders/)
+  await site('settings',{revision:5,paused:true,limit:2})
+  const report=await stats()
+  assert.ok(report.orders>0&&report.units>0&&report.revenue>0)
+  assert.equal(report.staff.reduce((sum,r)=>sum+r.revenue,0),report.revenue)
+  assert.ok(report.matched<report.orders)
+  await db.exec("reset role;insert into auth.mfa_factors values(auth.uid(),'verified','totp');set role authenticated")
+  assert.equal(await scalar('select public.dury_role()'),null)
+  await assert.rejects(stats(),{code:'42501'})
+  await db.exec("set dury.aal='aal2'")
+  assert.equal(await scalar('select public.dury_role()'),'owner')
+  await db.exec("reset role;set dury.actor='';set role anon")
+  await assert.rejects(stats(),{code:'42501'})
+  await assert.rejects(site('read'),{code:'42501'})
+  await assert.rejects(site('save',{doc}),{code:'42501'})
+  assert.deepEqual(await site('live'),{paused:true})
+  console.log('Draft isolation, publishing, rollback, analytics, MFA and public permissions passed')
+}
